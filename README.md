@@ -1,0 +1,183 @@
+# VideoLab
+
+An all-in-one, local video processing application for Windows, built with Python, Flask, FFmpeg, OpenCV and yt-dlp. VideoLab runs entirely on your machine — videos are never uploaded to a cloud service.
+
+> Use VideoLab only with content you own or are authorized to process. It does not bypass DRM, paywalls, or access controls.
+
+---
+
+## Main features
+
+| Tool | What it does |
+| --- | --- |
+| **Dashboard** | Application overview, recent tasks, tool status, disk usage |
+| **Downloader** | Analyze a public URL and download either **MP4 video** or **MP3 audio** |
+| **Converter** | Convert between MP4, MKV, MOV, AVI and WebM; change resolution, FPS, CRF/bitrate; batch up to 20 files |
+| **Compressor** | CRF/bitrate-based compression with before/after size comparison |
+| **Cutter** | Fast (stream copy) or accurate (re-encode) cutting with audio kept |
+| **Subtitle Remover** | Remove soft subtitle tracks with FFmpeg, or remove burned-in subtitles with OpenCV inpainting |
+| **Text Remover** | Select multiple regions with the mouse, preview, inpaint with Telea/Navier-Stokes, optical-flow mask tracking and temporal blending; keeps original audio |
+| **Subtitle Extractor** | Extract subtitle tracks to SRT, ASS or VTT (ZIP for multiple tracks) |
+| **Video Information** | FFprobe-based metadata, stream tables and thumbnail |
+| **Task History** | Queue, progress, cancellation and status for every job |
+| **Settings** | Tool checks, resource modes, FFmpeg path, upload limit, cleanup and port |
+
+Screenshots are not included in this repository yet.
+
+---
+
+## Technology stack
+
+- Python 3.10+ (tested with 3.10.9)
+- Flask 3.x + Waitress
+- FFmpeg / FFprobe 9.1 Essentials
+- OpenCV (`opencv-python-headless`) + NumPy
+- yt-dlp
+- Vanilla HTML / CSS / JavaScript (no frontend framework)
+
+---
+
+## Requirements
+
+- Windows 10 64-bit for the desktop scripts.
+- Python 3.10 or newer.
+- FFmpeg and FFprobe executables (with `libx264`, `aac`, `libmp3lame`, `libvpx-vp9`, `libopus`).
+- Roughly 1–2 GB free disk space for temporary video files.
+
+Python packages are listed in `requirements.txt`. FFmpeg is a standalone executable and is **not** a Python package.
+
+---
+
+## 1. Install Python
+
+Install Python 3.10+ from <https://www.python.org/downloads/windows/> and select **Add Python to PATH** during setup. If Python is already available through Thonny, no reinstall is needed — the setup script can use it.
+
+## 2. Install FFmpeg
+
+Download a Windows build from <https://www.gyan.dev/ffmpeg/builds/> and extract it. Place the executables in either location:
+
+```text
+VideoLab/tools/ffmpeg/bin/ffmpeg.exe
+VideoLab/tools/ffmpeg/bin/ffprobe.exe
+```
+
+...or any directory of your choice configured through Settings or environment variables.
+
+## 3. Configure FFmpeg
+
+VideoLab resolves executables in this order:
+
+1. `Settings → FFmpeg directory`
+2. `FFMPEG_PATH` / `FFPROBE_PATH` environment variables
+3. OS PATH and the bundled `tools/ffmpeg` directory
+
+A path variable may point to a **directory** containing the executable or directly to the `.exe` file:
+
+```bat
+set FFMPEG_PATH=C:\ffmpeg\bin
+set FFPROBE_PATH=C:\ffmpeg\bin\ffprobe.exe
+```
+
+If FFmpeg is missing, the application still starts: a banner and Settings show a clear warning, and FFmpeg-dependent tasks return a readable error.
+
+---
+
+## 4. Install the project
+
+```bat
+setup.bat
+```
+
+`setup.bat` creates `.venv`, installs `requirements.txt` and checks FFmpeg. It does not change your system Python or Windows PATH.
+
+## 5. Start the application
+
+```bat
+start.bat
+```
+
+Open <http://127.0.0.1:5000>. Keep the command window open while using the app. If the browser does not open automatically, paste the URL manually. Use `127.0.0.1`, not `localhost` and not `https://`.
+
+---
+
+## How to use each tool
+
+1. **Downloader** — paste a public URL, choose **Download MP4** or **Download MP3**, optionally pick a quality tier that the source actually offers, then press **Download**. Progress, speed, ETA, cancellation and errors are shown in the task card.
+2. **Converter** — drop one or more videos, choose a quality preset and output format, then start. Each file becomes an independent task.
+3. **Compressor** — upload one video, choose H.264/H.265, CRF or bitrate and resolution, then compare the result.
+4. **Cutter** — enter start/end times or use the preview timeline. Choose **Fast** for stream copy or **Accurate** for frame-precise re-encoding.
+5. **Subtitle Remover** — use the **Track** tab to drop subtitle streams without re-encoding video, or the **Burned-in** tab to select a region and time range for OpenCV inpainting.
+6. **Text Remover** — upload, draw one or more regions on the video, preview before/after, choose the time range, then export. Audio is preserved.
+7. **Subtitle Extractor** — pick text subtitle tracks and export SRT, ASS or VTT.
+8. **Video Information** — upload a video to inspect container, codecs, resolution, FPS, bitrate, streams and thumbnail.
+9. **Task History** — monitor, cancel or clear finished tasks.
+
+---
+
+## Environment variables
+
+See `.env.example`. Main variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `VIDEOLAB_SECRET_KEY` | Flask secret; a random value is generated if unset |
+| `VIDEOLAB_PORT` | Server port (default `5000`) |
+| `VIDEOLAB_HOST` | Bind address (default `127.0.0.1`; Docker uses `0.0.0.0`) |
+| `VIDEOLAB_NO_BROWSER` | Set to `1` to disable auto-opening the browser |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | Executable path or containing directory |
+| `VIDEOLAB_ALLOW_LOCALHOST` | Set to `1` only for local tests; disabled by default to prevent SSRF |
+| `VIDEOLAB_DEBUG` | Set to `1` to expose raw API errors; logs always go to `logs/videolab.log` |
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| “This site can't be reached” | Wait for `Running at http://127.0.0.1:5000`, keep the window open, paste the URL manually |
+| “FFmpeg not found” | Configure Settings or set `FFMPEG_PATH` / `FFPROBE_PATH` |
+| Download blocked as internal address | Do not use localhost/private URLs unless testing with `VIDEOLAB_ALLOW_LOCALHOST=1` |
+| Upload rejected | Reduce file size or raise the upload limit in Settings |
+| A task failed with FFmpeg error | Open Task History; check free disk space and the log in `logs/` |
+| Text removal leaves artifacts | Use tighter regions, increase mask dilation, try Navier-Stokes and keep temporal smoothing enabled |
+
+---
+
+## Known limitations
+
+- Burned-in text/subtitle removal is best-effort restoration, not perfect recovery.
+- Bitmap subtitles (PGS/DVD) cannot be converted to SRT/ASS/VTT because OCR is not included.
+- Fast cut uses keyframes and is less precise than accurate cut.
+- Downloader supports public, permitted sources only; no DRM, paywall, live or private content.
+- AV1/H.265/VP9 encoding is slow on modest CPUs.
+- The app is designed for a single local user; it has no authentication or multi-tenancy.
+- ffmpeg build from gyan.dev Essentials is GPL; review license obligations before redistribution.
+
+---
+
+## Deployment
+
+For Linux/container hosting, FFmpeg is installed in the image and `FFMPEG_PATH` / `FFPROBE_PATH` point to `/usr/bin`. Example:
+
+```bash
+docker build -t videolab .
+docker run -p 5000:5000 -e VIDEOLAB_SECRET_KEY=... videolab
+```
+
+A `render.yaml` is included as a starting point. Production deployment has not been executed as part of this release. Local storage is used for uploads/outputs; add persistent storage or object storage for long-term hosting.
+
+---
+
+## Tests
+
+```bat
+.venv\Scripts\python.exe -m unittest tests.test_videolab -v
+```
+
+The suite creates small synthetic videos with FFmpeg and does not use personal media.
+
+---
+
+## License
+
+No license has been granted by the project owner yet. The repository is published without a `LICENSE` file; all rights are reserved unless a license is added later.

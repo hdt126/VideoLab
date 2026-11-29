@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Nén video</h2>
+    <p>Giảm dung lượng bằng CRF, có thể hạ độ phân giải. So sánh trực tiếp dung lượng trước và sau.</p>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Video cần nén</div>
+          <div class="card-sub">Tải lên một video, xem trước và chọn mức nén.</div>
+        </div>
+      </div>
+      <div class="dropzone" id="compDropzone">
+        <input type="file" id="compInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp</p>
+        <div class="dz-formats">MP4 · MKV · MOV · AVI · WEBM</div>
+      </div>
+      <div class="upload-progress" id="compUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="compUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="compUploadText">Đang tải lên…</span><span id="compUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="compFileList"></div>
+    </section>
+
+    <section class="card" id="compPreviewCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-play"></use></svg> Xem trước</div>
+          <div class="card-sub" id="compPreviewName">—</div>
+        </div>
+        <span class="badge" id="compPreviewMeta">—</span>
+      </div>
+      <div class="video-stage">
+        <video id="compPreviewVideo" controls preload="metadata" playsinline></video>
+      </div>
+    </section>
+
+    <section class="card" id="compTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-compress"></use></svg> Tiến trình nén</div>
+        </div>
+      </div>
+      <div class="task-list" id="compTasks"></div>
+    </section>
+
+    <section class="card" id="compResultCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg> Kết quả so sánh</div>
+        </div>
+      </div>
+      <div id="compResultBody"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg> Mức nén</div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="compQuality">Chế độ</label>
+        <select class="input" id="compQuality">
+          <option value="light">Nhẹ — chất lượng cao (CRF 23)</option>
+          <option value="balanced" selected>Cân bằng (CRF 27)</option>
+          <option value="strong">Nén mạnh (CRF 31)</option>
+          <option value="extreme">Nén tối đa (CRF 34)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label">CRF tùy chỉnh <small>ghi đè chế độ</small></label>
+        <label class="switch">
+          <input type="checkbox" id="compCustomCrf">
+          <span class="track"></span>
+          <span class="switch-label">Bật CRF tùy chỉnh</span>
+        </label>
+        <div class="range-row mt-8">
+          <input type="range" id="compCrf" min="18" max="40" value="27" step="1" disabled>
+          <output id="compCrfValue">27</output>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="compResolution">Độ phân giải</label>
+        <select class="input" id="compResolution">
+          <option value="source">Giữ nguyên</option>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="360">360p</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label" for="compCodec">Video codec</label>
+          <select class="input" id="compCodec">
+            <option value="libx264" selected>H.264 (libx264)</option>
+            <option value="libx265">H.265 (libx265)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="compBitrate">Bitrate <small>trống = CRF</small></label>
+          <div class="input-suffix">
+            <input class="input" id="compBitrate" type="number" min="50" max="200000" step="50" placeholder="Tự động">
+            <span>kbps</span>
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="compAudio">Audio</label>
+        <select class="input" id="compAudio">
+          <option value="96k">96 kbps</option>
+          <option value="128k" selected>128 kbps</option>
+          <option value="192k">192 kbps</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="compPreset">Preset</label>
+        <select class="input" id="compPreset">
+          <option value="veryfast">veryfast (nhanh)</option>
+          <option value="fast" selected>fast</option>
+          <option value="medium">medium (chất lượng)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="compStart" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-compress"></use></svg>
+        Nén video
+      </button>
+      <p class="hint mt-8" id="compHint">Chưa chọn video.</p>
+    </section>
+
+    <section class="card">
+      <div class="notice warn">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+        <span>Nén quá mạnh có thể gây mất chi tiết, nhòe chuyển động. Hãy thử mức cân bằng trước.</span>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/compressor.js') }}"></script>
+{% endblock %}

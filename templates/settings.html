@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Cấu hình VideoLab</h2>
+    <p>Kiểm tra công cụ, điều chỉnh hiệu năng và quản lý dung lượng lưu trữ cục bộ.</p>
+  </div>
+  <div class="page-head-actions">
+    <button class="btn btn-ghost" id="setRefresh" type="button">
+      <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg>
+      Kiểm tra lại
+    </button>
+  </div>
+</section>
+
+<section class="grid-3 mb-16" id="setTools">
+  <div class="card tool-card"><div class="tc-head"><span class="status-dot loading"></span><strong>Đang kiểm tra…</strong></div></div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg> Tùy chọn xử lý</div>
+          <div class="card-sub">Áp dụng cho các tác vụ mới. Tác vụ đang chạy không bị ảnh hưởng.</div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Số tác vụ song song</strong>
+          <p>Nhiều worker giúp xử lý hàng loạt nhanh hơn nhưng tốn CPU/RAM. Khuyến nghị 2 với máy phổ thông.</p>
+        </div>
+        <div class="sr-control">
+          <input class="input" id="setWorkers" type="number" min="1" max="8" step="1" value="2">
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Chế độ tài nguyên</strong>
+          <p>Low = 1 task, 1 thread FFmpeg. Balanced = tối đa 2 task, 2 thread. Performance = theo cấu hình bên dưới.</p>
+        </div>
+        <div class="sr-control">
+          <select class="input" id="setResourceMode">
+            <option value="low">LOW RESOURCE</option>
+            <option value="balanced">BALANCED</option>
+            <option value="performance">PERFORMANCE</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>CPU threads cho FFmpeg</strong>
+          <p>0 = tự động theo chế độ tài nguyên. Đặt thấp nếu máy dễ nóng hoặc thiếu RAM.</p>
+        </div>
+        <div class="sr-control">
+          <input class="input" id="setThreads" type="number" min="0" max="32" step="1" value="0">
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Giới hạn upload</strong>
+          <p>Dung lượng tối đa mỗi request. Mặc định 12288 MB (12 GB).</p>
+        </div>
+        <div class="sr-control">
+          <div class="input-suffix"><input class="input" id="setMaxUpload" type="number" min="64" max="12288" step="64" value="12288"><span>MB</span></div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Cho phép URL nội bộ</strong>
+          <p>Chỉ bật cho môi trường thử nghiệm. Mặc định tắt để tránh SSRF.</p>
+        </div>
+        <div class="sr-control">
+          <label class="switch"><input type="checkbox" id="setAllowLocal"><span class="track"></span><span class="switch-label">Bật</span></label>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>CRF mặc định</strong>
+          <p>Chất lượng mặc định cho chuyển đổi/xuất video. Thấp hơn = đẹp hơn và nặng hơn.</p>
+        </div>
+        <div class="sr-control">
+          <input class="input" id="setCrf" type="number" min="0" max="51" step="1" value="20">
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Preset mặc định</strong>
+          <p>Tốc độ mã hóa H.264. Preset chậm cho chất lượng tốt hơn ở cùng CRF.</p>
+        </div>
+        <div class="sr-control">
+          <select class="input" id="setPreset">
+            <option value="ultrafast">ultrafast</option>
+            <option value="veryfast">veryfast</option>
+            <option value="fast">fast</option>
+            <option value="medium">medium</option>
+            <option value="slow">slow</option>
+            <option value="slower">slower</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Bitrate audio mặc định</strong>
+          <p>Dùng khi công cụ mã hóa lại âm thanh.</p>
+        </div>
+        <div class="sr-control">
+          <select class="input" id="setAudio">
+            <option value="128k">128 kbps</option>
+            <option value="192k">192 kbps</option>
+            <option value="256k">256 kbps</option>
+            <option value="320k">320 kbps</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Tự dọn thư mục temp</strong>
+          <p>Xóa tệp tạm cũ hơn số giờ này mỗi khi khởi động VideoLab. Đặt 0 để tắt.</p>
+        </div>
+        <div class="sr-control">
+          <div class="input-suffix"><input class="input" id="setCleanup" type="number" min="0" max="720" step="1" value="24"><span>giờ</span></div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Thư mục FFmpeg</strong>
+          <p>Đường dẫn tùy chỉnh chứa ffmpeg.exe và ffprobe.exe. Để trống để dùng tools/ffmpeg hoặc PATH.</p>
+        </div>
+        <div class="sr-control">
+          <input class="input" id="setFfmpegDir" type="text" placeholder="Ví dụ: C:\ffmpeg\bin">
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Mở trình duyệt khi khởi động</strong>
+          <p>Tự mở http://127.0.0.1:port khi chạy start.bat.</p>
+        </div>
+        <div class="sr-control">
+          <label class="switch"><input type="checkbox" id="setOpenBrowser"><span class="track"></span><span class="switch-label">Bật</span></label>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
+          <strong>Cổng máy chủ</strong>
+          <p>Thay đổi cần khởi động lại VideoLab. Mặc định 5000.</p>
+        </div>
+        <div class="sr-control">
+          <input class="input" id="setPort" type="number" min="1024" max="65535" step="1" value="5000">
+        </div>
+      </div>
+      <div class="flex mt-16">
+        <button class="btn btn-primary" id="setSave" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          Lưu cài đặt
+        </button>
+        <span class="hint" id="setSaveHint">Thay đổi được lưu vào settings.json.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg> Dung lượng &amp; dọn dẹp</div>
+          <div class="card-sub">Tệp upload và output không tự xóa để tránh mất dữ liệu của bạn.</div>
+        </div>
+      </div>
+      <div class="kv-grid mb-16" id="setStorage">
+        <div class="kv"><div class="k">Uploads</div><div class="v">—</div></div>
+        <div class="kv"><div class="k">Outputs</div><div class="v">—</div></div>
+        <div class="kv"><div class="k">Temp</div><div class="v">—</div></div>
+        <div class="kv"><div class="k">Ổ đĩa trống</div><div class="v">—</div></div>
+      </div>
+      <div class="flex flex-wrap">
+        <div class="input-suffix" style="max-width:180px">
+          <input class="input" id="setCleanHours" type="number" min="1" max="720" value="24">
+          <span>giờ</span>
+        </div>
+        <button class="btn btn-ghost" id="cleanTemp" type="button">Dọn temp cũ</button>
+        <button class="btn btn-ghost" id="cleanUploads" type="button">Xóa uploads cũ</button>
+        <button class="btn btn-ghost" data-open-folder="uploads" type="button">Mở uploads</button>
+        <button class="btn btn-ghost" data-open-folder="outputs" type="button">Mở outputs</button>
+        <button class="btn btn-ghost" data-open-folder="temp" type="button">Mở temp</button>
+      </div>
+      <p class="hint mt-8">“Xóa uploads cũ” bị chặn khi có tác vụ đang chạy để tránh mất tệp đầu vào.</p>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-folder"></use></svg> Đường dẫn</div>
+        </div>
+      </div>
+      <div class="stack-sm" id="setPaths"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Giấy phép</div>
+        </div>
+      </div>
+      <div class="text-xs muted" style="line-height:1.65">
+        <p>VideoLab là ứng dụng cục bộ mã nguồn mở, không gửi video lên cloud.</p>
+        <p class="mt-8"><strong>Flask</strong> — BSD-3-Clause · <strong>Waitress</strong> — ZPL-2.1</p>
+        <p><strong>OpenCV</strong> — Apache-2.0 · <strong>NumPy</strong> — BSD-3-Clause</p>
+        <p><strong>yt-dlp</strong> — Unlicense · <strong>FFmpeg</strong> — LGPL/GPL tùy bản build (bản essentials của gyan.dev là GPL).</p>
+        <p class="mt-8">Chỉ sử dụng với nội dung bạn sở hữu hoặc được phép xử lý. Không vượt DRM.</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card empty-page">
+  <div class="empty-illustration">
+    <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg>
+  </div>
+  <h2>Không tìm thấy trang</h2>
+  <p>Đường dẫn bạn mở không tồn tại hoặc đã được di chuyển.</p>
+  <a class="btn btn-primary" href="/">Về Dashboard</a>
+</section>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Trung tâm xử lý video</h2>
+    <p>Tải, chuyển đổi, nén, cắt và xóa chữ/phụ đề — tất cả xử lý cục bộ trên máy của bạn.</p>
+  </div>
+  <div class="page-head-actions">
+    <a class="btn btn-ghost" href="/settings">
+      <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg>
+      Cấu hình
+    </a>
+    <a class="btn btn-primary" href="/text-remover">
+      <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-sparkles"></use></svg>
+      Xóa chữ khỏi video
+    </a>
+  </div>
+</section>
+
+<section class="grid-4 mb-16">
+  <article class="card stat-card">
+    <div class="stat-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg></div>
+    <div>
+      <div class="stat-value" id="statActive">0</div>
+      <div class="stat-label">Tác vụ đang chạy</div>
+      <div class="stat-foot" id="statQueued">0 đang chờ</div>
+    </div>
+  </article>
+  <article class="card stat-card">
+    <div class="stat-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg></div>
+    <div>
+      <div class="stat-value" id="statDone">0</div>
+      <div class="stat-label">Tác vụ hoàn tất</div>
+      <div class="stat-foot" id="statFailed">0 thất bại</div>
+    </div>
+  </article>
+  <article class="card stat-card">
+    <div class="stat-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg></div>
+    <div>
+      <div class="stat-value" id="statOutputs">0 B</div>
+      <div class="stat-label">Dung lượng outputs</div>
+      <div class="stat-foot" id="statOutputCount">0 tệp đầu ra</div>
+    </div>
+  </article>
+  <article class="card stat-card">
+    <div class="stat-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg></div>
+    <div>
+      <div class="stat-value" id="statFFmpeg" style="font-size:19px">Đang kiểm tra…</div>
+      <div class="stat-label">FFmpeg &amp; OpenCV</div>
+      <div class="stat-foot" id="statFFmpegFoot">—</div>
+    </div>
+  </article>
+</section>
+
+<section class="card mb-16">
+  <div class="card-head">
+    <div class="card-head-text">
+      <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Bắt đầu nhanh</div>
+      <div class="card-sub">Chọn một công cụ để mở giao diện xử lý riêng.</div>
+    </div>
+  </div>
+  <div class="quick-grid">
+    <a class="quick-card" href="/downloader">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-download"></use></svg></span>
+      <strong>Video Downloader</strong>
+      <span>Phân tích URL và tải video công khai</span>
+    </a>
+    <a class="quick-card" href="/converter">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-convert"></use></svg></span>
+      <strong>Video Converter</strong>
+      <span>MP4, MKV, MOV, AVI, WebM</span>
+    </a>
+    <a class="quick-card" href="/compressor">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-compress"></use></svg></span>
+      <strong>Video Compressor</strong>
+      <span>Giảm dung lượng và so sánh kết quả</span>
+    </a>
+    <a class="quick-card" href="/cutter">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-scissors"></use></svg></span>
+      <strong>Video Cutter</strong>
+      <span>Cắt chính xác, giữ nguyên âm thanh</span>
+    </a>
+    <a class="quick-card" href="/subtitle-remover">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg></span>
+      <strong>Subtitle Remover</strong>
+      <span>Track phụ đề hoặc phụ đề gắn cứng</span>
+    </a>
+    <a class="quick-card" href="/text-remover">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eraser"></use></svg></span>
+      <strong>Text Remover</strong>
+      <span>Chọn vùng chữ, inpaint bằng OpenCV</span>
+    </a>
+    <a class="quick-card" href="/subtitle-extractor">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-extract"></use></svg></span>
+      <strong>Subtitle Extractor</strong>
+      <span>Xuất SRT, ASS, VTT</span>
+    </a>
+    <a class="quick-card" href="/video-info">
+      <span class="q-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg></span>
+      <strong>Video Information</strong>
+      <span>Codec, FPS, bitrate, dung lượng</span>
+    </a>
+  </div>
+</section>
+
+<div class="grid-2 mb-16">
+  <section class="card">
+    <div class="card-head">
+      <div class="card-head-text">
+        <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-clock"></use></svg> Tác vụ gần đây</div>
+        <div class="card-sub">Tiến trình được cập nhật trực tiếp.</div>
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-ghost btn-sm" id="refreshTasks" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg> Làm mới
+        </button>
+      </div>
+    </div>
+    <div class="task-list" id="recentTasks">
+      <div class="empty-mini">Đang tải tác vụ…</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="card-head-text">
+        <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-folder"></use></svg> Tệp đầu ra gần đây</div>
+        <div class="card-sub" id="outputSub">Các tệp trong thư mục outputs.</div>
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-ghost btn-sm" data-open-folder="outputs" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-folder"></use></svg> Mở thư mục
+        </button>
+      </div>
+    </div>
+    <div class="recent-outputs" id="recentOutputs">
+      <div class="empty-mini">Đang tải tệp…</div>
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div class="card-head-text">
+      <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg> Môi trường hệ thống</div>
+      <div class="card-sub">Kiểm tra công cụ và dung lượng lưu trữ cục bộ.</div>
+    </div>
+    <div class="card-actions">
+      <button class="btn btn-ghost btn-sm" data-open-folder="uploads" type="button">Uploads</button>
+      <button class="btn btn-ghost btn-sm" data-open-folder="temp" type="button">Temp</button>
+      <button class="btn btn-ghost btn-sm" data-open-folder="outputs" type="button">Outputs</button>
+    </div>
+  </div>
+  <div class="kv-grid" id="systemGrid">
+    <div class="kv"><div class="k">FFmpeg</div><div class="v">Đang kiểm tra…</div></div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

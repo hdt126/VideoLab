@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Thông tin video</h2>
+    <p>Đọc container, codec, độ phân giải, FPS, bitrate, dung lượng và danh sách track bằng FFprobe.</p>
+  </div>
+  <div class="page-head-actions">
+    <button class="btn btn-ghost" id="viCopy" type="button" disabled>
+      <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-extract"></use></svg>
+      Sao chép tóm tắt
+    </button>
+  </div>
+</section>
+
+<section class="card mb-16">
+  <div class="dropzone compact" id="viDropzone">
+    <input type="file" id="viInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+    <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg></div>
+    <h4>Chọn video để phân tích</h4>
+    <p>hoặc kéo thả tệp vào đây</p>
+  </div>
+  <div class="upload-progress" id="viUploadProgress" hidden>
+    <div class="progress"><div class="progress-bar" id="viUploadBar" style="width:0%"></div></div>
+    <div class="progress-meta"><span id="viUploadText">Đang tải lên…</span><span id="viUploadPct">0%</span></div>
+  </div>
+</section>
+
+<div id="viEmpty" class="card empty-state">
+  <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg>
+  <h3>Chưa có video</h3>
+  <p>Chọn một video để xem toàn bộ thông số kỹ thuật và các track media.</p>
+</div>
+
+<div id="viContent" hidden>
+  <div class="grid-2 mb-16">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-play"></use></svg> Xem trước</div>
+          <div class="card-sub" id="viFileName">—</div>
+        </div>
+        <span class="badge" id="viFormatBadge">—</span>
+      </div>
+      <div class="video-stage">
+        <video id="viVideo" controls preload="metadata" playsinline></video>
+      </div>
+      <div class="media-thumb mt-8" id="viThumbWrap" hidden>
+        <img class="thumb" id="viThumb" alt="Thumbnail khung hình đầu video">
+      </div>
+      <div class="media-meta" id="viBadges"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Tổng quan</div>
+        </div>
+      </div>
+      <div class="kv-grid" id="viOverview"></div>
+    </section>
+  </div>
+
+  <div class="grid-2 mb-16">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg> Luồng video</div>
+        </div>
+      </div>
+      <div class="kv-grid" id="viVideoStream">
+        <div class="empty-mini">Không có luồng video.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-music"></use></svg> Luồng âm thanh</div>
+        </div>
+        <span class="badge" id="viAudioCount">0</span>
+      </div>
+      <div id="viAudioList"><div class="empty-mini">Không có âm thanh.</div></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <div class="card-head-text">
+        <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg> Track phụ đề</div>
+        <div class="card-sub">Có thể trích xuất hoặc xóa bằng các công cụ Subtitle.</div>
+      </div>
+      <span class="badge" id="viSubCount">0</span>
+    </div>
+    <div id="viSubList"><div class="empty-mini">Không có phụ đề.</div></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/video_info.js') }}"></script>
+{% endblock %}

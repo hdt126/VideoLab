@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>{{ page_title }} · VideoLab</title>
+  <link rel="icon" href="{{ url_for('static', filename='assets/favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body data-page="{{ active }}">
+  <div class="ambient ambient-a"></div>
+  <div class="ambient ambient-b"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg>
+        </span>
+        <span class="brand-text">
+          <strong>VideoLab</strong>
+          <small>Video toolkit · v0.1</small>
+        </span>
+      </a>
+
+      <nav class="nav">
+        <p class="nav-label">Tổng quan</p>
+        <a class="nav-item {{ 'active' if active == 'dashboard' }}" href="/">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-dashboard"></use></svg>
+          <span>Dashboard</span>
+        </a>
+
+        <p class="nav-label">Công cụ cơ bản</p>
+        <a class="nav-item {{ 'active' if active == 'downloader' }}" href="/downloader">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-download"></use></svg>
+          <span>Downloader</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'converter' }}" href="/converter">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-convert"></use></svg>
+          <span>Converter</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'compressor' }}" href="/compressor">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-compress"></use></svg>
+          <span>Compressor</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'cutter' }}" href="/cutter">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-scissors"></use></svg>
+          <span>Cutter</span>
+        </a>
+
+        <p class="nav-label">Xử lý nâng cao</p>
+        <a class="nav-item {{ 'active' if active == 'subtitle_remover' }}" href="/subtitle-remover">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg>
+          <span>Subtitle Remover</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'text_remover' }}" href="/text-remover">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eraser"></use></svg>
+          <span>Text Remover</span>
+          <em class="nav-tag">AI</em>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'subtitle_extractor' }}" href="/subtitle-extractor">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-extract"></use></svg>
+          <span>Subtitle Extractor</span>
+        </a>
+
+        <p class="nav-label">Khác</p>
+        <a class="nav-item {{ 'active' if active == 'video_info' }}" href="/video-info">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+          <span>Video Information</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'task_history' }}" href="/tasks">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg>
+          <span>Task History</span>
+        </a>
+        <a class="nav-item {{ 'active' if active == 'settings' }}" href="/settings">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sys-status" id="sysStatus">
+          <span class="status-dot loading"></span>
+          <span class="sys-status-text">Đang kiểm tra công cụ…</span>
+        </div>
+        <div class="storage-mini" id="storageMini" hidden>
+          <div class="storage-mini-row">
+            <span><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg> Ổ đĩa</span>
+            <span id="storageFree">—</span>
+          </div>
+          <div class="meter"><i id="storageMeter" style="width:0%"></i></div>
+        </div>
+        <p class="sidebar-note">Chạy cục bộ trên Windows · FFmpeg + OpenCV</p>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="Mở menu">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-menu"></use></svg>
+        </button>
+        <div class="topbar-title">
+          <h1>{{ page_title }}</h1>
+          <p>{{ page_subtitle }}</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="status-pill" id="toolPill" title="Trạng thái FFmpeg">
+            <span class="status-dot loading"></span>
+            <span id="toolPillText">FFmpeg</span>
+          </button>
+          <button class="icon-btn activity-btn" id="activityBtn" aria-label="Hoạt động">
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg>
+            <span class="activity-badge" id="activityBadge" hidden>0</span>
+          </button>
+          <a class="icon-btn" href="/settings" aria-label="Cài đặt">
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg>
+          </a>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="notice danger mb-16" id="ffmpegWarning" hidden>
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+          <span id="ffmpegWarningText">FFmpeg chưa sẵn sàng. Các tác vụ xử lý video sẽ báo lỗi cho đến khi bạn cấu hình đường dẫn trong Settings.</span>
+        </div>
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>VideoLab 0.1 · Xử lý video cục bộ, không gửi dữ liệu lên cloud.</span>
+        <span>Chỉ sử dụng với nội dung bạn có quyền xử lý.</span>
+      </footer>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <aside class="activity-panel" id="activityPanel" aria-hidden="true">
+    <div class="activity-head">
+      <div>
+        <h3>Hoạt động</h3>
+        <p id="activitySub">Chưa có tác vụ nào</p>
+      </div>
+      <button class="icon-btn" id="activityClose" aria-label="Đóng">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="activity-list" id="activityList">
+      <div class="empty-mini">Các tác vụ đang chạy và gần đây sẽ xuất hiện ở đây.</div>
+    </div>
+    <div class="activity-foot">
+      <a href="/" class="btn btn-ghost btn-sm">Xem Dashboard</a>
+      <button class="btn btn-ghost btn-sm" id="activityClear" type="button">Xóa lịch sử đã xong</button>
+    </div>
+  </aside>
+
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Chuyển đổi video</h2>
+    <p>Đổi container, codec, độ phân giải, FPS và bitrate. Hỗ trợ chuyển đổi hàng loạt.</p>
+  </div>
+  <div class="page-head-actions">
+    <span class="badge accent">Tối đa 20 tệp / lần</span>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Tải video lên</div>
+          <div class="card-sub">Chọn một hoặc nhiều video. Tệp được lưu cục bộ trong thư mục uploads.</div>
+        </div>
+      </div>
+      <div class="dropzone" id="convDropzone">
+        <input type="file" id="convInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts" multiple>
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp từ máy tính</p>
+        <div class="dz-formats">MP4 · MKV · MOV · AVI · WEBM · M4V · TS</div>
+      </div>
+      <div class="upload-progress" id="convUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="convUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="convUploadText">Đang tải lên…</span><span id="convUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="convFileList"></div>
+    </section>
+
+    <section class="card" id="convPreviewCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-play"></use></svg> Xem trước</div>
+          <div class="card-sub" id="convPreviewName">—</div>
+        </div>
+        <span class="badge" id="convPreviewMeta">—</span>
+      </div>
+      <div class="video-stage">
+        <video id="convPreviewVideo" controls preload="metadata" playsinline></video>
+      </div>
+    </section>
+
+    <section class="card" id="convTasksCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tiến trình chuyển đổi</div>
+          <div class="card-sub">Mỗi tệp là một tác vụ riêng, có thể hủy độc lập.</div>
+        </div>
+      </div>
+      <div class="task-list" id="convTasks"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-convert"></use></svg> Thiết lập đầu ra</div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="convProfile">Preset chất lượng</label>
+        <select class="input" id="convProfile">
+          <option value="balanced">Cân bằng</option>
+          <option value="original">Giữ chất lượng gốc</option>
+          <option value="high">Chất lượng cao</option>
+          <option value="small">Dung lượng nhỏ</option>
+          <option value="web">Tối ưu web</option>
+          <option value="mobile">Tối ưu mobile</option>
+        </select>
+        <p class="hint">Preset tự đặt CRF/FPS/độ phân giải. Bạn có thể ghi đè bằng các mục bên dưới.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="convFormat">Định dạng</label>
+        <select class="input" id="convFormat">
+          <option value="mp4">MP4 — H.264 + AAC</option>
+          <option value="mkv">MKV — H.264 + AAC</option>
+          <option value="mov">MOV — H.264 + AAC</option>
+          <option value="avi">AVI — MPEG-4 + MP3</option>
+          <option value="webm">WebM — VP9 + Opus</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label" for="convResolution">Độ phân giải</label>
+          <select class="input" id="convResolution">
+            <option value="source">Giữ nguyên</option>
+            <option value="2160">4K (2160p)</option>
+            <option value="1440">2K (1440p)</option>
+            <option value="1080">Full HD (1080p)</option>
+            <option value="720">HD (720p)</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="convFps">FPS</label>
+          <select class="input" id="convFps">
+            <option value="source">Giữ nguyên</option>
+            <option value="60">60</option>
+            <option value="30">30</option>
+            <option value="25">25</option>
+            <option value="24">24</option>
+            <option value="15">15</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="convBitrate">Bitrate video <small>để trống = CRF</small></label>
+        <div class="input-suffix">
+          <input class="input" id="convBitrate" type="number" min="50" max="200000" step="50" placeholder="Tự động (chất lượng theo CRF)">
+          <span>kbps</span>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="convCrf">Chất lượng CRF <output id="convCrfValue">20</output></label>
+        <input type="range" id="convCrf" min="14" max="34" value="20" step="1">
+        <p class="hint">CRF thấp = chất lượng cao, dung lượng lớn. 18–23 là phổ biến.</p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label" for="convPreset">Preset</label>
+          <select class="input" id="convPreset">
+            <option value="veryfast">veryfast</option>
+            <option value="fast">fast</option>
+            <option value="medium" selected>medium</option>
+            <option value="slow">slow</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="convAudioMode">Âm thanh</label>
+          <select class="input" id="convAudioMode">
+            <option value="encode">Mã hóa lại</option>
+            <option value="copy">Giữ nguyên codec</option>
+            <option value="mute">Tắt âm thanh</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="convAudioBitrate">Bitrate audio</label>
+        <select class="input" id="convAudioBitrate">
+          <option value="128k">128 kbps</option>
+          <option value="192k" selected>192 kbps</option>
+          <option value="256k">256 kbps</option>
+          <option value="320k">320 kbps</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="convStart" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-convert"></use></svg>
+        Bắt đầu chuyển đổi
+      </button>
+      <p class="hint mt-8" id="convSummary">Chưa chọn video.</p>
+    </section>
+
+    <section class="card">
+      <div class="notice info">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+        <span>WebM (VP9) mã hóa chậm hơn đáng kể so với H.264. Phụ đề dạng track không được sao chép sang tệp mới.</span>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/converter.js') }}"></script>
+{% endblock %}

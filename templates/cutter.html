@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Cắt video</h2>
+    <p>Chọn khoảng thời gian, xem trước và cắt video. Âm thanh luôn được giữ lại.</p>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Video nguồn</div>
+          <div class="card-sub">Tải video lên để chọn mốc cắt trực quan.</div>
+        </div>
+      </div>
+      <div class="dropzone" id="cutDropzone">
+        <input type="file" id="cutInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp</p>
+        <div class="dz-formats">MP4 · MKV · MOV · AVI · WEBM</div>
+      </div>
+      <div class="upload-progress" id="cutUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="cutUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="cutUploadText">Đang tải lên…</span><span id="cutUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="cutFileList"></div>
+    </section>
+
+    <section class="card" id="cutEditorCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-scissors"></use></svg> Chọn đoạn cắt</div>
+          <div class="card-sub" id="cutFileName">—</div>
+        </div>
+        <span class="badge accent" id="cutSourceDuration">—</span>
+      </div>
+      <div class="video-stage">
+        <video id="cutVideo" controls preload="metadata" playsinline></video>
+      </div>
+      <div class="cut-visual" id="cutVisual">
+        <div class="cut-sel" id="cutSelection"></div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label">Bắt đầu <small id="cutStartPct">0%</small></label>
+          <div class="time-box">
+            <input class="input" id="cutStartInput" type="text" value="00:00:00" spellcheck="false">
+            <button class="time-now" type="button" data-set="start">Lấy mốc</button>
+          </div>
+          <input type="range" id="cutStartRange" min="0" max="100" step="0.1" value="0">
+        </div>
+        <div class="field">
+          <label class="label">Kết thúc <small id="cutEndPct">100%</small></label>
+          <div class="time-box">
+            <input class="input" id="cutEndInput" type="text" value="00:00:00" spellcheck="false">
+            <button class="time-now" type="button" data-set="end">Lấy mốc</button>
+          </div>
+          <input type="range" id="cutEndRange" min="0" max="100" step="0.1" value="100">
+        </div>
+      </div>
+      <div class="notice info mt-8">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-clock"></use></svg>
+        <span>Đoạn cắt: <strong id="cutDurationLabel">—</strong>. Dùng nút “Lấy mốc” để lấy thời điểm đang phát trên video.</span>
+      </div>
+    </section>
+
+    <section class="card" id="cutTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tiến trình cắt</div>
+        </div>
+      </div>
+      <div class="task-list" id="cutTasks"></div>
+    </section>
+
+    <section class="card" id="cutResultCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg> Video đã cắt</div>
+        </div>
+      </div>
+      <div id="cutResultBody"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg> Tùy chọn cắt</div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label">Chế độ</label>
+        <div class="segmented">
+          <label><input type="radio" name="cutMode" value="accurate" checked><span>Chính xác</span></label>
+          <label><input type="radio" name="cutMode" value="copy"><span>Nhanh (copy)</span></label>
+        </div>
+        <p class="hint">Chính xác mã hóa lại để cắt đúng khung hình. Copy nhanh nhưng cắt tại keyframe gần nhất.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="cutContainer">Định dạng đầu ra</label>
+        <select class="input" id="cutContainer">
+          <option value="mp4" selected>MP4</option>
+          <option value="mkv">MKV</option>
+          <option value="mov">MOV</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="cutStart" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-scissors"></use></svg>
+        Cắt video
+      </button>
+      <p class="hint mt-8" id="cutHint">Chưa chọn video.</p>
+    </section>
+
+    <section class="card">
+      <div class="notice">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+        <span>Chế độ “Nhanh (copy)” không mã hóa lại nên giữ nguyên chất lượng gốc, nhưng điểm bắt đầu có thể lệch tới một keyframe.</span>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/cutter.js') }}"></script>
+{% endblock %}

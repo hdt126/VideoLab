@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Lịch sử tác vụ</h2>
+    <p>Theo dõi mọi tác vụ xử lý: đang chờ, đang chạy, hoàn tất, thất bại hoặc đã hủy.</p>
+  </div>
+  <div class="page-head-actions">
+    <button class="btn btn-ghost" id="thRefresh" type="button">
+      <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg>
+      Làm mới
+    </button>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div class="card-head-text">
+      <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tất cả tác vụ</div>
+      <div class="card-sub">Cập nhật tự động mỗi 5 giây. Tối đa 100 tác vụ gần nhất.</div>
+    </div>
+    <span class="badge" id="thCount">0</span>
+  </div>
+  <div class="task-list" id="thTasks">
+    <div class="empty-mini">Đang tải lịch sử tác vụ…</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/task_history.js') }}"></script>
+{% endblock %}

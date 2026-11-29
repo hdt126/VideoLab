@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Trích xuất phụ đề</h2>
+    <p>Xuất track phụ đề từ video sang SRT, ASS hoặc VTT. Nhiều track sẽ được đóng gói thành ZIP.</p>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Video nguồn</div>
+          <div class="card-sub">Tải video có track phụ đề (MKV, MP4, MOV…).</div>
+        </div>
+      </div>
+      <div class="dropzone" id="seDropzone">
+        <input type="file" id="seInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp</p>
+        <div class="dz-formats">MP4 · MKV · MOV · WEBM</div>
+      </div>
+      <div class="upload-progress" id="seUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="seUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="seUploadText">Đang tải lên…</span><span id="seUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="seFileList"></div>
+    </section>
+
+    <section class="card" id="seTracksCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg> Track phụ đề</div>
+          <div class="card-sub">Chọn các track cần trích xuất.</div>
+        </div>
+        <span class="badge" id="seTrackCount">0 track</span>
+      </div>
+      <div id="seTrackList"></div>
+      <div class="field-row mt-16">
+        <div class="field">
+          <label class="label" for="seFormat">Định dạng đầu ra</label>
+          <select class="input" id="seFormat">
+            <option value="srt" selected>SRT — phổ biến nhất</option>
+            <option value="ass">ASS — giữ style nâng cao</option>
+            <option value="vtt">VTT — web / HTML5</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label">Chọn nhanh</label>
+          <div class="flex">
+            <button class="btn btn-ghost btn-sm" id="seSelectAll" type="button">Chọn tất cả</button>
+            <button class="btn btn-ghost btn-sm" id="seSelectNone" type="button">Bỏ chọn</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block mt-8" id="seStart" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-extract"></use></svg>
+        Trích xuất phụ đề
+      </button>
+    </section>
+
+    <section class="card" id="seTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tiến trình</div>
+        </div>
+      </div>
+      <div class="task-list" id="seTasks"></div>
+    </section>
+
+    <section class="card" id="seResultCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg> Tệp phụ đề</div>
+          <div class="card-sub">Tải xuống và mở bằng trình phát hoặc trình soạn thảo phụ đề.</div>
+        </div>
+      </div>
+      <div id="seResultBody"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Định dạng</div>
+        </div>
+      </div>
+      <div class="stack-sm">
+        <div class="notice info">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          <span><strong>SRT:</strong> phổ biến, tương thích rộng, chỉ có text và thời gian.</span>
+        </div>
+        <div class="notice">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          <span><strong>ASS:</strong> hỗ trợ style, vị trí, hiệu ứng — phù hợp nếu track gốc là ASS.</span>
+        </div>
+        <div class="notice">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          <span><strong>VTT:</strong> dùng cho web, HTML5 video và nhiều nền tảng trực tuyến.</span>
+        </div>
+        <div class="notice warn">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+          <span>Phụ đề dạng hình ảnh (PGS, DVD) không chuyển được sang SRT/ASS/VTT. Công cụ sẽ báo nếu gặp track này.</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/subtitle_extractor.js') }}"></script>
+{% endblock %}

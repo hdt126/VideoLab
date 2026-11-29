@@ -1,0 +1,82 @@
+# --- Python / Flask ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+instance/
+
+# --- VideoLab runtime data (never publish user media) ---
+uploads/*
+outputs/*
+temp/*
+logs/
+!uploads/.gitkeep
+!outputs/.gitkeep
+!temp/.gitkeep
+settings.json
+cookies.txt
+*.log
+
+# --- Local configuration / secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+
+# --- FFmpeg binaries and large tools (not source code) ---
+tools/ffmpeg/
+ffmpeg*.zip
+*.exe
+*.msi
+*.dmg
+
+# --- Generated media / test artifacts ---
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.mp3
+*.wav
+*.flac
+*.opus
+*.m4a
+*.srt
+*.ass
+*.vtt
+*.part
+*.ytdl
+
+# --- AI models / bulky data (not used by default) ---
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.gguf
+
+# --- Internal audit / release reports with local paths ---
+VideoLab_Backup_*/
+VideoLab_Final_Release/
+VideoLab_Full_Audit_Report/
+GITHUB_PUBLICATION_REPORT.md
+
+# --- Editors / OS / Node ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
+build/
+dist/

@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Tải video từ URL</h2>
+    <p>Phân tích thông tin, chọn chất lượng và tải video từ các nguồn công khai mà bạn có quyền sử dụng.</p>
+  </div>
+  <div class="page-head-actions">
+    <span class="badge warn">Không hỗ trợ DRM / nội dung trả phí</span>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-link"></use></svg> URL video</div>
+          <div class="card-sub">Hỗ trợ YouTube và hàng nghìn trang mà yt-dlp hỗ trợ.</div>
+        </div>
+      </div>
+      <div class="input-group">
+        <input class="input" id="urlInput" type="url" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+        <button class="btn btn-primary" id="analyzeBtn" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eye"></use></svg>
+          Phân tích
+        </button>
+      </div>
+      <p class="hint mt-8">Dán link video công khai. VideoLab không vượt qua DRM, đăng nhập trả phí hoặc cơ chế bảo vệ truy cập.</p>
+      <div id="analyzeError" class="mt-12" hidden></div>
+    </section>
+
+    <section class="card" id="resultCard" hidden>
+      <div class="media-summary">
+        <div class="media-thumb">
+          <img class="thumb" id="videoThumb" alt="" referrerpolicy="no-referrer">
+        </div>
+        <div class="media-info">
+          <h3 id="videoTitle">—</h3>
+          <p id="videoUploader">—</p>
+          <div class="media-meta" id="videoMeta"></div>
+          <p class="hint mt-8" id="videoDescription"></p>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="card-title" style="font-size:13px">Chọn định dạng đầu ra</div>
+      <p class="card-sub mb-12">Chỉ có hai lựa chọn. VideoLab tự xử lý các định dạng kỹ thuật bên trong.</p>
+      <div class="format-choices" id="outputChoices">
+        <button type="button" class="format-choice selected" data-output="mp4">
+          <span class="fc-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-film"></use></svg></span>
+          <strong>Download MP4</strong>
+          <span>Tải video với chất lượng tốt nhất có thể. Giữ âm thanh và ghép luồng nếu nguồn tách riêng.</span>
+        </button>
+        <button type="button" class="format-choice" data-output="mp3">
+          <span class="fc-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-music"></use></svg></span>
+          <strong>Download MP3</strong>
+          <span>Chỉ tải âm thanh, không tải hình ảnh. Chuyển đổi bằng FFmpeg khi cần.</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card" id="downloadTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-download"></use></svg> Tiến trình tải</div>
+          <div class="card-sub">Có thể thu nhỏ vào bảng Hoạt động và tiếp tục dùng công cụ khác.</div>
+        </div>
+      </div>
+      <div class="task-list" id="downloadTasks"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg> Tùy chọn tải</div>
+        </div>
+      </div>
+      <div class="field" id="qualityField">
+        <label class="label" for="qualitySelect">Chất lượng video</label>
+        <select class="input" id="qualitySelect">
+          <option value="best">Tốt nhất có sẵn</option>
+        </select>
+        <p class="hint mt-8">Chỉ các mức thực sự có trong nguồn mới được hiển thị. Mặc định là tốt nhất.</p>
+      </div>
+      <div class="field">
+        <label class="label">Định dạng đã chọn</label>
+        <div class="chip" id="selectedFormat">MP4</div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="downloadBtn" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-download"></use></svg>
+        Tải xuống
+      </button>
+      <p class="hint mt-8" id="downloadHint">Hãy phân tích URL trước khi tải.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Lưu ý</div>
+        </div>
+      </div>
+      <div class="stack-sm">
+        <div class="notice info">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          <span>Chỉ tải nội dung bạn sở hữu hoặc được phép tải. Tôn trọng điều khoản của nguồn và bản quyền.</span>
+        </div>
+        <div class="notice warn">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+          <span>Nếu nguồn yêu cầu xác minh, hãy đặt <span class="mono">cookies.txt</span> (định dạng Netscape) vào thư mục VideoLab rồi thử lại.</span>
+        </div>
+        <div class="notice">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg>
+          <span>Cập nhật yt-dlp định kỳ để tương thích với thay đổi từ nguồn: <span class="mono">pip install -U yt-dlp</span>.</span>
+        </div>
+        <div class="notice">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+          <span>MP3 được xuất ở 192 kbps. Tăng bitrate không khôi phục được chất lượng đã mất từ nguồn nén.</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/downloader.js') }}"></script>
+{% endblock %}

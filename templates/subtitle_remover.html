@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Xóa phụ đề</h2>
+    <p>Loại bỏ track phụ đề bằng FFmpeg hoặc xóa phụ đề gắn cứng trong hình ảnh bằng OpenCV Inpainting.</p>
+  </div>
+  <div class="page-head-actions">
+    <span class="badge accent">FFmpeg + OpenCV</span>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Video nguồn</div>
+          <div class="card-sub">Tải video có phụ đề track hoặc phụ đề cháy sẵn trong hình.</div>
+        </div>
+      </div>
+      <div class="dropzone" id="srDropzone">
+        <input type="file" id="srInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp</p>
+        <div class="dz-formats">MP4 · MKV · MOV · AVI · WEBM</div>
+      </div>
+      <div class="upload-progress" id="srUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="srUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="srUploadText">Đang tải lên…</span><span id="srUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="srFileList"></div>
+    </section>
+
+    <div id="srWorkspace" hidden data-tab-scope>
+      <div class="tabs" data-tabs>
+        <button class="tab-btn active" type="button" data-tab="tracks">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg>
+          Phụ đề dạng track
+        </button>
+        <button class="tab-btn" type="button" data-tab="burned">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eraser"></use></svg>
+          Phụ đề gắn cứng
+        </button>
+      </div>
+
+      <div class="tab-panel active" data-tab-panel="tracks">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-text">
+              <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg> Track phụ đề</div>
+              <div class="card-sub">Track rời được loại bỏ bằng cách remux, không mã hóa lại video.</div>
+            </div>
+            <span class="badge" id="srTrackCount">0 track</span>
+          </div>
+          <div id="srTrackList">
+            <div class="empty-mini">Đang đọc track…</div>
+          </div>
+          <div class="field-row mt-16">
+            <div class="field">
+              <label class="label" for="srContainer">Định dạng đầu ra</label>
+              <select class="input" id="srContainer">
+                <option value="mkv" selected>MKV — giữ mọi codec</option>
+                <option value="mp4">MP4 — tương thích cao</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label">Chọn nhanh</label>
+              <div class="flex">
+                <button class="btn btn-ghost btn-sm" id="srSelectAll" type="button">Chọn tất cả</button>
+                <button class="btn btn-ghost btn-sm" id="srSelectNone" type="button">Bỏ chọn</button>
+              </div>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-block mt-8" id="srRemoveTracks" type="button" disabled>
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-trash"></use></svg>
+            Xóa track đã chọn
+          </button>
+          <div class="notice info mt-12">
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+            <span>Nếu video không có track phụ đề, hãy chuyển sang tab “Phụ đề gắn cứng”.</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="tab-panel" data-tab-panel="burned">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-text">
+              <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-crop"></use></svg> Chọn vùng phụ đề gắn cứng</div>
+              <div class="card-sub">Kéo chuột trên video để khoanh vùng phụ đề. Có thể chọn nhiều vùng.</div>
+            </div>
+            <span class="badge" id="srRegionCount">0 vùng</span>
+          </div>
+          <div class="video-stage">
+            <video id="srVideo" preload="metadata" playsinline></video>
+            <canvas id="srCanvas" aria-label="Vùng phụ đề"></canvas>
+          </div>
+          <div class="video-controls">
+            <button class="icon-btn" id="srPlay" type="button" aria-label="Phát / tạm dừng"></button>
+            <input type="range" id="srSeek" min="0" max="0" step="0.01" value="0">
+            <span class="vc-time" id="srTime">00:00:00 / 00:00:00</span>
+          </div>
+          <div class="video-toolbar">
+            <button class="btn btn-ghost btn-sm" id="srUndo" type="button">
+              <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg> Hoàn tác
+            </button>
+            <button class="btn btn-ghost btn-sm" id="srDeleteRegion" type="button">
+              <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-trash"></use></svg> Xóa vùng chọn
+            </button>
+            <button class="btn btn-ghost btn-sm" id="srClear" type="button">Xóa tất cả</button>
+          </div>
+          <div class="region-chips" id="srRegionChips"></div>
+          <div class="field-row mt-12">
+            <div class="field">
+              <label class="label">Bắt đầu</label>
+              <div class="time-box">
+                <input class="input" id="srStart" type="text" value="00:00:00" spellcheck="false">
+                <button class="time-now" type="button" data-sr-set="start">Lấy mốc</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label">Kết thúc</label>
+              <div class="time-box">
+                <input class="input" id="srEnd" type="text" value="00:00:00" spellcheck="false">
+                <button class="time-now" type="button" data-sr-set="end">Lấy mốc</button>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap">
+            <button class="btn btn-ghost btn-sm" id="srFullRange" type="button">Toàn bộ video</button>
+            <span class="hint" id="srRangeHint">Xử lý toàn bộ video.</span>
+          </div>
+          <div class="field-row mt-16">
+            <div class="field">
+              <label class="label" for="srMethod">Thuật toán</label>
+              <select class="input" id="srMethod">
+                <option value="telea">Telea</option>
+                <option value="ns">Navier-Stokes</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label">Giãn nở mask <output id="srDilateValue">7 px</output></label>
+              <input type="range" id="srDilate" min="0" max="30" value="7" step="1">
+            </div>
+          </div>
+          <div class="field">
+            <label class="label">Temporal consistency</label>
+            <label class="switch">
+              <input type="checkbox" id="srTemporal" checked>
+              <span class="track"></span>
+              <span class="switch-label">Optical Flow + làm mượt theo thời gian</span>
+            </label>
+          </div>
+          <button class="btn btn-primary btn-block btn-lg mt-8" id="srRemoveHard" type="button" disabled>
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-sparkles"></use></svg>
+            Xóa phụ đề gắn cứng
+          </button>
+          <div class="notice warn mt-12">
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+            <span>Phụ đề cháy sẵn không thể xóa hoàn hảo trên nền phức tạp. Hãy chọn vùng sát viền chữ và thử xem trước bằng Text Remover nếu cần.</span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="card" id="srTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tiến trình</div>
+        </div>
+      </div>
+      <div class="task-list" id="srTasks"></div>
+    </section>
+
+    <section class="card" id="srResultCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg> Kết quả</div>
+        </div>
+      </div>
+      <div id="srResultBody"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Phân biệt hai loại</div>
+        </div>
+      </div>
+      <div class="stack-sm">
+        <div class="notice info">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-captions"></use></svg>
+          <span><strong>Track rời:</strong> phụ đề là một luồng riêng trong container. FFmpeg loại bỏ tức thì, giữ nguyên chất lượng video.</span>
+        </div>
+        <div class="notice warn">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eraser"></use></svg>
+          <span><strong>Gắn cứng:</strong> chữ đã nằm trong pixel. Phải chọn vùng và inpaint từng khung hình; kết quả là phục hồi ước lượng.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="notice">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-clock"></use></svg>
+        <span>Xử lý phụ đề gắn cứng có thể mất vài phút tùy độ dài video và kích thước vùng chọn.</span>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/region-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/subtitle_remover.js') }}"></script>
+{% endblock %}

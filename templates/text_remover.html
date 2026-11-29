@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h2>Xóa chữ khỏi video</h2>
+    <p>Chọn vùng chữ bằng chuột, tạo mask và phục hồi nền bằng OpenCV Inpainting. Kết hợp Optical Flow để giảm nhấp nháy.</p>
+  </div>
+  <div class="page-head-actions">
+    <span class="badge accent">OpenCV · Telea / Navier-Stokes</span>
+  </div>
+</section>
+
+<div class="tool-grid">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg> Video nguồn</div>
+          <div class="card-sub">Chọn video chứa chữ, logo hoặc watermark cần xóa.</div>
+        </div>
+      </div>
+      <div class="dropzone" id="trDropzone">
+        <input type="file" id="trInput" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts">
+        <div class="dz-icon"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-upload"></use></svg></div>
+        <h4>Kéo thả video vào đây</h4>
+        <p>hoặc bấm để chọn tệp</p>
+        <div class="dz-formats">MP4 · MKV · MOV · AVI · WEBM</div>
+      </div>
+      <div class="upload-progress" id="trUploadProgress" hidden>
+        <div class="progress"><div class="progress-bar" id="trUploadBar" style="width:0%"></div></div>
+        <div class="progress-meta"><span id="trUploadText">Đang tải lên…</span><span id="trUploadPct">0%</span></div>
+      </div>
+      <div class="file-list" id="trFileList"></div>
+    </section>
+
+    <section class="card" id="trEditorCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-crop"></use></svg> Chọn vùng chữ</div>
+          <div class="card-sub">Kéo chuột trên video để tạo vùng. Có thể chọn nhiều vùng.</div>
+        </div>
+        <span class="badge" id="trRegionCount">0 vùng</span>
+      </div>
+      <div class="video-stage">
+        <video id="trVideo" preload="metadata" playsinline></video>
+        <canvas id="trCanvas" aria-label="Vùng chọn chữ"></canvas>
+      </div>
+      <div class="video-controls">
+        <button class="icon-btn" id="trPlay" type="button" aria-label="Phát / tạm dừng"></button>
+        <input type="range" id="trSeek" min="0" max="0" step="0.01" value="0">
+        <span class="vc-time" id="trTime">00:00:00 / 00:00:00</span>
+      </div>
+      <div class="video-toolbar">
+        <button class="btn btn-ghost btn-sm" id="trUndo" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg> Hoàn tác
+        </button>
+        <button class="btn btn-ghost btn-sm" id="trDeleteRegion" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-trash"></use></svg> Xóa vùng chọn
+        </button>
+        <button class="btn btn-ghost btn-sm" id="trClear" type="button">Xóa tất cả</button>
+        <span class="hint">Nhấn Delete để xóa vùng đang chọn</span>
+      </div>
+      <div class="region-chips" id="trRegionChips"></div>
+      <div class="region-help mt-8">
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
+        <span>Vùng chọn nên bao trùm toàn bộ chữ và sát viền một chút. Mask sẽ được giãn nở theo thiết lập bên phải.</span>
+      </div>
+      <div class="divider soft"></div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label">Bắt đầu xử lý</label>
+          <div class="time-box">
+            <input class="input" id="trStart" type="text" value="00:00:00" spellcheck="false">
+            <button class="time-now" type="button" data-tr-set="start">Lấy mốc</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label">Kết thúc xử lý</label>
+          <div class="time-box">
+            <input class="input" id="trEnd" type="text" value="00:00:00" spellcheck="false">
+            <button class="time-now" type="button" data-tr-set="end">Lấy mốc</button>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap">
+        <button class="btn btn-ghost btn-sm" id="trFullRange" type="button">Toàn bộ video</button>
+        <span class="hint" id="trRangeHint">Xử lý toàn bộ video.</span>
+        <button class="btn btn-ghost btn-sm right" id="trPreviewBtn" type="button">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-eye"></use></svg> Xem trước khung hình
+        </button>
+      </div>
+      <div id="trPreview" class="preview-compare" hidden></div>
+    </section>
+
+    <section class="card" id="trTaskCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-bolt"></use></svg> Tiến trình xử lý</div>
+          <div class="card-sub">Có thể hủy giữa chừng; tệp tạm sẽ được dọn.</div>
+        </div>
+      </div>
+      <div class="task-list" id="trTasks"></div>
+    </section>
+
+    <section class="card" id="trResultCard" hidden>
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg> Video hoàn chỉnh</div>
+          <div class="card-sub">Âm thanh gốc được giữ lại.</div>
+        </div>
+      </div>
+      <div id="trResultBody"></div>
+    </section>
+  </div>
+
+  <aside class="stack sticky-side">
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg> Thiết lập Inpainting</div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="trMethod">Thuật toán</label>
+        <select class="input" id="trMethod">
+          <option value="telea">Telea (nhanh, mượt)</option>
+          <option value="ns">Navier-Stokes (chi tiết hơn)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label">Giãn nở mask <output id="trDilateValue">7 px</output></label>
+        <input type="range" id="trDilate" min="0" max="30" value="7" step="1">
+        <p class="hint">Tăng nếu còn viền chữ sót; giảm nếu vùng xóa quá rộng.</p>
+      </div>
+      <div class="field">
+        <label class="label">Bán kính inpaint <output id="trRadiusValue">3 px</output></label>
+        <input type="range" id="trRadius" min="1" max="12" value="3" step="1">
+      </div>
+      <div class="field">
+        <label class="label">Temporal consistency</label>
+        <label class="switch">
+          <input type="checkbox" id="trTemporal" checked>
+          <span class="track"></span>
+          <span class="switch-label">Giảm nhấp nháy bằng Optical Flow</span>
+        </label>
+        <div class="range-row mt-8">
+          <input type="range" id="trStrength" min="0" max="0.9" value="0.45" step="0.05">
+          <output id="trStrengthValue">0.45</output>
+        </div>
+        <p class="hint">Theo dõi mask giữa các khung hình và làm mượt vùng phục hồi.</p>
+      </div>
+      <div class="divider soft"></div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label">CRF đầu ra</label>
+          <input class="input" id="trCrf" type="number" min="14" max="30" value="18">
+        </div>
+        <div class="field">
+          <label class="label">Preset</label>
+          <select class="input" id="trPreset">
+            <option value="veryfast">veryfast</option>
+            <option value="fast">fast</option>
+            <option value="medium" selected>medium</option>
+            <option value="slow">slow</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block btn-lg" id="trStartBtn" type="button" disabled>
+        <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-sparkles"></use></svg>
+        Xóa chữ &amp; xuất video
+      </button>
+      <p class="hint mt-8" id="trActionHint">Tải video và chọn ít nhất một vùng chữ.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Cách hoạt động</div>
+        </div>
+      </div>
+      <div class="stack-sm">
+        <div class="notice info">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-check"></use></svg>
+          <span>Mỗi khung hình được tái tạo vùng chọn bằng inpainting — không phủ hình chữ nhật đen.</span>
+        </div>
+        <div class="notice">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-refresh"></use></svg>
+          <span>Optical Flow ước lượng chuyển động để mask bám theo chữ và ổn định kết quả giữa các khung.</span>
+        </div>
+        <div class="notice warn">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+          <span>Không thể xóa hoàn hảo khi nền quá phức tạp, chuyển động nhanh hoặc chữ che khuất chi tiết lớn.</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/region-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/text_remover.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: videolab
+    env: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: VIDEOLAB_SECRET_KEY
+        generateValue: true
+      - key: FFMPEG_PATH
+        value: /usr/bin/ffmpeg
+      - key: FFPROBE_PATH
+        value: /usr/bin/ffprobe
+      - key: VIDEOLAB_PORT
+        value: 5000
+      - key: VIDEOLAB_HOST
+        value: 0.0.0.0
+      - key: VIDEOLAB_NO_BROWSER
+        value: 1
+      - key: VIDEOLAB_DEBUG
+        value: 0

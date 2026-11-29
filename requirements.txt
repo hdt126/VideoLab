@@ -1,0 +1,6 @@
+Flask>=3.0,<4
+waitress>=3.0
+opencv-python-headless>=4.9
+numpy>=1.26
+yt-dlp>=2025.1.15
+gunicorn>=21.2; platform_system != "Windows"
