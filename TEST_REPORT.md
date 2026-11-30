@@ -61,7 +61,19 @@ Local Docker is unavailable, so build/run, port binding, Gunicorn startup and in
 6. Run `ffmpeg -version` and `ffprobe -version` inside the container.
 7. Cleanup container.
 
-The first CI run (workflow `46435739247`) failed at **Run unit tests** because `test_ffmpeg_path_env_override` used a Windows-only path (`D:\ffmpeg\bin`) while GitHub Actions runs Ubuntu. The application was not at fault; the test was fixed to create a temporary fake executable path in a platform-independent way and re-verified locally (34/34 OK). A follow-up commit pushes the test fix; CI must be re-checked after that push. Docker CI is marked PASS only when the workflow actually succeeds.
+The first CI run (`46435739247`) failed only because `test_ffmpeg_path_env_override` used a Windows-only path on Ubuntu. The test was made platform-independent and CI was re-run.
+
+**Final CI result: PASS** — workflow `46436566353` (commit `45e0d4d`) completed successfully:
+
+- Python 3.10, apt FFmpeg, dependencies, syntax check: PASS
+- Full unittest suite on Ubuntu: PASS
+- Docker image build: PASS
+- Docker container startup on port 10000: PASS
+- `/health` readiness: PASS
+- `ffmpeg -version` and `ffprobe -version` inside container: PASS
+- Container cleanup: PASS
+
+Docker CI is therefore marked **PASS** based on the actual workflow run, not a local assumption. The only annotation is a non-blocking deprecation notice for `actions/checkout@v4` / `actions/setup-python@v5` running under Node 24.
 
 ## Not tested
 

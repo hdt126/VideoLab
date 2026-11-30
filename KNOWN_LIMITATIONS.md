@@ -2,7 +2,7 @@
 
 ## Deployment
 
-1. **Docker is not tested.** Docker is not installed in this environment. The Dockerfile and `.dockerignore` were reviewed statically only; build/run, port binding, Gunicorn startup, and in-container `ffmpeg`/`ffprobe` checks are `NOT TESTED`.
+1. **Docker was not testable locally** (Docker is not installed), but GitHub Actions CI `46436566353` successfully built the image, started the container, checked `/health`, and verified `ffmpeg`/`ffprobe` inside the container. Local Docker checks remain `NOT TESTED`; CI Docker checks are **PASS**.
 2. **Render is not deployed.** No service was created and no HTTPS URL was generated. Deployment must be done by the owner.
 3. **Ephemeral filesystem.** Render Free storage is temporary. Uploads, outputs and logs may be lost when the service restarts or redeploys. VideoLab is not claiming permanent storage.
 4. **Object storage not integrated.** `backend/storage.py` is a local adapter with a clear extension point; S3-compatible storage is not implemented and no external service was registered.
