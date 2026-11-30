@@ -391,14 +391,26 @@ class TestReleaseFeatures(unittest.TestCase):
         self.assertTrue(caps["ok"], caps.get("missing_encoders") + caps.get("missing_filters"))
 
     def test_ffmpeg_path_env_override(self):
+        import tempfile
+
         old_ffmpeg = os.environ.get("FFMPEG_PATH")
         old_probe = os.environ.get("FFPROBE_PATH")
+        temp_dir = tempfile.mkdtemp(prefix="vl_env_ffmpeg_")
+        ffmpeg_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        probe_name = "ffprobe.exe" if os.name == "nt" else "ffprobe"
+        fake_ffmpeg = Path(temp_dir) / ffmpeg_name
+        fake_probe = Path(temp_dir) / probe_name
+        fake_ffmpeg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        fake_probe.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        if os.name != "nt":
+            fake_ffmpeg.chmod(0o755)
+            fake_probe.chmod(0o755)
         try:
-            os.environ["FFMPEG_PATH"] = r"D:\ffmpeg\bin"
-            os.environ["FFPROBE_PATH"] = r"D:\ffmpeg\bin\ffprobe.exe"
+            os.environ["FFMPEG_PATH"] = temp_dir
+            os.environ["FFPROBE_PATH"] = str(fake_probe)
             ffmpeg_manager.refresh()
-            self.assertTrue(str(ffmpeg_manager.resolve_ffmpeg()).lower().startswith("d:\\ffmpeg\\bin"))
-            self.assertTrue(str(ffmpeg_manager.resolve_ffprobe()).lower().startswith("d:\\ffmpeg\\bin"))
+            self.assertTrue(str(ffmpeg_manager.resolve_ffmpeg()).startswith(temp_dir))
+            self.assertTrue(str(ffmpeg_manager.resolve_ffprobe()).startswith(temp_dir))
         finally:
             if old_ffmpeg is None:
                 os.environ.pop("FFMPEG_PATH", None)
@@ -409,6 +421,7 @@ class TestReleaseFeatures(unittest.TestCase):
             else:
                 os.environ["FFPROBE_PATH"] = old_probe
             ffmpeg_manager.refresh()
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def test_ssrf_guard_blocks_loopback_by_default(self):
         os.environ.pop("VIDEOLAB_ALLOW_LOCALHOST", None)

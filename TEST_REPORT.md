@@ -61,7 +61,7 @@ Local Docker is unavailable, so build/run, port binding, Gunicorn startup and in
 6. Run `ffmpeg -version` and `ffprobe -version` inside the container.
 7. Cleanup container.
 
-**CI has not run yet at the time of this report** — it will run after this commit is pushed. Docker CI will be marked PASS only after the workflow actually succeeds.
+The first CI run (workflow `46435739247`) failed at **Run unit tests** because `test_ffmpeg_path_env_override` used a Windows-only path (`D:\ffmpeg\bin`) while GitHub Actions runs Ubuntu. The application was not at fault; the test was fixed to create a temporary fake executable path in a platform-independent way and re-verified locally (34/34 OK). A follow-up commit pushes the test fix; CI must be re-checked after that push. Docker CI is marked PASS only when the workflow actually succeeds.
 
 ## Not tested
 
