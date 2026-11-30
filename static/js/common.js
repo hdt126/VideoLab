@@ -25,8 +25,15 @@
       .replace(/'/g, "&#39;");
   }
 
+  function csrfHeader() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? (meta.getAttribute("content") || "") : "";
+  }
+
   async function api(path, options = {}) {
     const opts = { method: options.method || "GET", headers: { ...(options.headers || {}) }, signal: options.signal };
+    const token = csrfHeader();
+    if (token) opts.headers["X-CSRF-Token"] = token;
     if (options.body !== undefined) {
       if (options.body instanceof FormData) {
         opts.body = options.body;
@@ -149,6 +156,8 @@
       Array.from(files).forEach((file) => form.append("files", file));
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/upload");
+      const csrf = csrfHeader();
+      if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
       xhr.upload.addEventListener("progress", (event) => {
         if (event.lengthComputable && onProgress) onProgress((event.loaded / event.total) * 100);
       });

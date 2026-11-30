@@ -60,6 +60,7 @@
     $("setPreset").value = settings.default_preset;
     $("setAudio").value = settings.audio_bitrate;
     $("setCleanup").value = settings.cleanup_hours;
+    $("setOutputRetention").value = settings.output_retention_hours ?? 168;
     $("setFfmpegDir").value = settings.ffmpeg_dir || "";
     $("setPort").value = settings.port;
     $("setOpenBrowser").checked = !!settings.open_browser;
@@ -88,6 +89,7 @@
       default_preset: $("setPreset").value,
       audio_bitrate: $("setAudio").value,
       cleanup_hours: Number($("setCleanup").value),
+      output_retention_hours: Number($("setOutputRetention").value),
       ffmpeg_dir: $("setFfmpegDir").value.trim(),
       port: Number($("setPort").value),
       open_browser: $("setOpenBrowser").checked,
@@ -110,10 +112,15 @@
   }
 
   async function cleanup(scope) {
-    const hours = Math.max(1, Number($("setCleanHours").value) || 24);
-    if (scope === "uploads" && !confirm("Xóa các tệp upload cũ hơn số giờ đã chọn? Hành động này không thể hoàn tác.")) return;
+    const hours = Math.max(1, Number(scope === "outputs" ? $("setOutputRetention").value : $("setCleanHours").value) || 24);
+    const message = scope === "outputs"
+      ? "Xóa các file output cũ hơn thời gian lưu đã chọn? Hành động này không thể hoàn tác."
+      : "Xóa các tệp upload cũ hơn số giờ đã chọn? Hành động này không thể hoàn tác.";
+    if ((scope === "uploads" || scope === "outputs") && !confirm(message)) return;
     try {
-      const data = await VL.api("/api/system/cleanup", { method: "POST", body: { scope, hours } });
+      const body = { scope, hours };
+      if (scope === "outputs") body.confirm = true;
+      const data = await VL.api("/api/system/cleanup", { method: "POST", body });
       VL.toast(data.message || "Đã dọn dẹp", "success");
       load();
     } catch (error) {
@@ -135,5 +142,6 @@
   $("setSave").addEventListener("click", save);
   $("cleanTemp").addEventListener("click", () => cleanup("temp"));
   $("cleanUploads").addEventListener("click", () => cleanup("uploads"));
+  $("cleanOutputs").addEventListener("click", () => cleanup("outputs"));
   load();
 })();

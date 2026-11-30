@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import json
+from datetime import timedelta
 import logging
 import os
 import re
@@ -16,11 +17,12 @@ import uuid
 import webbrowser
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
 import config
-from backend import compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
+from backend import auth, compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
 from backend import ffmpeg_utils as ff
+from backend.storage import storage
 from backend.task_manager import Task, manager
 
 try:
@@ -37,6 +39,14 @@ app.secret_key = os.environ.get("VIDEOLAB_SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = config.max_upload_bytes()
 app.config["JSON_SORT_KEYS"] = False
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_NAME"] = "videolab_session"
+# Local desktop mode runs over plain HTTP; web deployments require HTTPS cookies.
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("VIDEOLAB_COOKIE_SECURE", "0" if os.environ.get("VIDEOLAB_AUTH") == "0" else "1") == "1"
+)
 
 
 def setup_logging() -> None:
@@ -49,9 +59,46 @@ def setup_logging() -> None:
     if not any(isinstance(h, RotatingFileHandler) and getattr(h, "baseFilename", "") == str(log_file) for h in app.logger.handlers):
         app.logger.addHandler(handler)
     app.logger.setLevel(logging.INFO)
+    app.logger.propagate = False
 
 
 setup_logging()
+
+
+@app.context_processor
+def inject_common():
+    return {
+        "auth_enabled": auth.enabled(),
+        "current_user": auth.current_user(),
+        "csrf_token_value": auth.csrf_token() if auth.enabled() else "",
+    }
+
+
+@app.before_request
+def security_gate():
+    path = request.path
+    if path == "/health" or path.startswith("/static/"):
+        return None
+
+    if auth.enabled():
+        if not auth.current_user() and path != "/login":
+            if path.startswith("/api/"):
+                return jsonify({"error": "Chưa đăng nhập"}), 401
+            return redirect(url_for("login"))
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            token = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token")
+            if not auth.validate_csrf(token):
+                if path.startswith("/api/"):
+                    return jsonify({"error": "CSRF token không hợp lệ"}), 403
+                return "CSRF token không hợp lệ", 403
+
+    if request.method == "POST":
+        limit = 5 if path == "/login" else 300
+        if not auth.rate_limit(f"{request.remote_addr}:{path}", limit):
+            if path.startswith("/api/"):
+                return jsonify({"error": "Quá nhiều yêu cầu. Thử lại sau."}), 429
+            return "Quá nhiều yêu cầu. Thử lại sau.", 429
+    return None
 
 
 class ApiError(Exception):
@@ -128,6 +175,8 @@ def _upload_entry(token: str, info: dict, name: str) -> dict:
 
 
 def _start(kind: str, label: str, worker, meta: dict | None = None, status: int = 202):
+    if storage.is_low():
+        raise ApiError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi tạo tác vụ mới.", 507)
     task = manager.submit(kind, label, worker, meta)
     return jsonify({"task": task.to_dict()}), status
 
@@ -219,6 +268,28 @@ def page_settings():
     return _page("settings")
 
 
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    error = None
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if auth.verify(username, password):
+            auth.login_user(username)
+            return redirect(request.args.get("next") or "/")
+        error = "Tên đăng nhập hoặc mật khẩu không đúng."
+    return render_template(
+        "login.html", active="login", page_title="Đăng nhập",
+        page_subtitle="VideoLab Web", error=error,
+    )
+
+
+@app.get("/logout")
+def logout():
+    auth.logout_user()
+    return redirect(url_for("login"))
+
+
 # --------------------------------------------------------------------------- #
 # Uploads & files
 # --------------------------------------------------------------------------- #
@@ -227,10 +298,12 @@ def api_upload():
     files = request.files.getlist("files") or request.files.getlist("file")
     if not files:
         raise ApiError("Chưa chọn tệp nào")
+    if storage.is_low():
+        raise ApiError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi upload.", 507)
     uploads: list[dict] = []
     errors: list[str] = []
-    for storage in files[:20]:
-        original = storage.filename or "video"
+    for file_storage in files[:20]:
+        original = file_storage.filename or "video"
         ext = Path(original).suffix.lower()
         if ext not in config.VIDEO_EXTENSIONS:
             errors.append(f"{original}: định dạng không được hỗ trợ")
@@ -238,7 +311,7 @@ def api_upload():
         token = f"{uuid.uuid4().hex[:12]}{ext}"
         target = config.UPLOAD_DIR / token
         try:
-            storage.save(target)
+            file_storage.save(target)
             info = video_info.analyze(target)
             if not info.get("has_video"):
                 raise ValueError("tệp không chứa luồng video")
@@ -783,6 +856,22 @@ def api_cleanup():
             except OSError:
                 continue
         return jsonify({"removed": removed, "scope": scope, "message": f"Đã xóa {removed} tệp upload cũ"})
+    if scope == "outputs":
+        if not _as_bool(data.get("confirm"), False):
+            raise ApiError("Phải xác nhận trước khi xóa file đầu ra cũ")
+        if any(t["status"] in ("queued", "running") for t in manager.list(limit=300)):
+            raise ApiError("Không thể dọn outputs khi có tác vụ đang chạy")
+        hours = max(1, min(24 * 90, _as_int(data.get("hours"), config.load_settings()["output_retention_hours"])))
+        cutoff = time.time() - hours * 3600
+        removed = 0
+        for path in config.OUTPUT_DIR.iterdir():
+            try:
+                if path.is_file() and path.name != ".gitkeep" and path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed += 1
+            except OSError:
+                continue
+        return jsonify({"removed": removed, "scope": scope, "message": f"Đã xóa {removed} file đầu ra cũ"})
     raise ApiError("Phạm vi dọn dẹp không hợp lệ")
 
 
@@ -829,12 +918,15 @@ def add_headers(response):
     response.headers.setdefault("Server", "VideoLab")
     if request.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    if request.path != "/health":
+        app.logger.info("%s %s -> %s", request.method, request.path, response.status_code)
     return response
 
 
 @app.get("/health")
 def health():
-    return jsonify({"ok": True, "tasks": manager.stats()})
+    # Minimal, production-safe response: no task data, paths or dependency details.
+    return jsonify({"ok": True})
 
 
 atexit.register(manager.shutdown)
@@ -842,6 +934,11 @@ atexit.register(manager.shutdown)
 
 def _startup() -> None:
     ffmpeg_manager.refresh()
+    if auth.enabled() and not auth.ensure_admin():
+        app.logger.warning(
+            "Authentication is enabled but VIDEOLAB_ADMIN_USERNAME / VIDEOLAB_ADMIN_PASSWORD are not set. "
+            "Create the first admin before exposing this service."
+        )
     try:
         removed = config.cleanup_temp()
         if removed:
@@ -870,7 +967,7 @@ _startup()
 
 if __name__ == "__main__":
     settings = config.load_settings()
-    port = int(os.environ.get("VIDEOLAB_PORT", settings.get("port", 5000)))
+    port = int(os.environ.get("PORT") or os.environ.get("VIDEOLAB_PORT") or 10000)
     host = os.environ.get("VIDEOLAB_HOST", "127.0.0.1")
     url = f"http://127.0.0.1:{port}"
     if host == "127.0.0.1" and settings.get("open_browser", True) and os.environ.get("VIDEOLAB_NO_BROWSER") != "1":

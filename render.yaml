@@ -2,21 +2,30 @@ services:
   - type: web
     name: videolab
     env: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: VIDEOLAB_SECRET_KEY
         generateValue: true
-      - key: FFMPEG_PATH
-        value: /usr/bin/ffmpeg
-      - key: FFPROBE_PATH
-        value: /usr/bin/ffprobe
-      - key: VIDEOLAB_PORT
-        value: 5000
-      - key: VIDEOLAB_HOST
-        value: 0.0.0.0
+      - key: VIDEOLAB_AUTH
+        value: 1
+      - key: VIDEOLAB_COOKIE_SECURE
+        value: 1
+      - key: VIDEOLAB_ADMIN_USERNAME
+        sync: false
+      - key: VIDEOLAB_ADMIN_PASSWORD
+        sync: false
+      - key: VIDEOLAB_ALLOW_LOCALHOST
+        value: 0
       - key: VIDEOLAB_NO_BROWSER
         value: 1
       - key: VIDEOLAB_DEBUG
         value: 0
+      - key: VIDEOLAB_HOST
+        value: 0.0.0.0
+      - key: FFMPEG_PATH
+        value: /usr/bin/ffmpeg
+      - key: FFPROBE_PATH
+        value: /usr/bin/ffprobe

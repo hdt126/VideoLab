@@ -114,6 +114,13 @@ def _kill_process(process: subprocess.Popen) -> None:
 
 
 class TaskManager:
+    """Single-process task manager.
+
+    Task state lives in this process (see ``backend/task_store.py`` for the
+    future persistence contract). Keep the web server at one worker until a
+    shared store such as Redis or a database is integrated.
+    """
+
     def __init__(self, max_workers: int = 2) -> None:
         self._tasks: dict[str, Task] = {}
         self._order: list[str] = []

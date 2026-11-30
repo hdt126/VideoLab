@@ -1,0 +1,27 @@
+# Known Limitations — Current Release
+
+## Deployment
+
+1. **Docker is not tested.** Docker is not installed in this environment. The Dockerfile and `.dockerignore` were reviewed statically only; build/run, port binding, Gunicorn startup, and in-container `ffmpeg`/`ffprobe` checks are `NOT TESTED`.
+2. **Render is not deployed.** No service was created and no HTTPS URL was generated. Deployment must be done by the owner.
+3. **Ephemeral filesystem.** Render Free storage is temporary. Uploads, outputs and logs may be lost when the service restarts or redeploys. VideoLab is not claiming permanent storage.
+4. **Object storage not integrated.** `backend/storage.py` is a local adapter with a clear extension point; S3-compatible storage is not implemented and no external service was registered.
+5. **In-memory task state.** Task progress and cancellation live in one Gunicorn worker. A restart cancels active jobs. `backend/task_store.py` defines the contract for a future Redis/database store, but no shared store is active.
+
+## Security / access control
+
+6. **Single administrator only.** There is no public registration, password reset, role management or per-user file ownership. This is intentional for the current release.
+7. **In-process rate limiting.** The limiter is per worker; it is adequate only while running one Gunicorn worker.
+8. **Secure cookies require HTTPS.** `VIDEOLAB_COOKIE_SECURE=1` is set for Render; local desktop mode sets it to `0` so HTTP works.
+9. **No third-party penetration test** was performed. Gitleaks was not installed; a manual secret scan was used.
+
+## FFmpeg / processing
+
+10. **Container FFmpeg build differs.** Debian FFmpeg may expose a different encoder set than the local gyan.dev build. Runtime capability checks exist, but container encoding was not executed.
+11. **Inpainting is best-effort.** Complex backgrounds may leave artifacts; no AI model is downloaded or used.
+12. **Bitmap subtitles** are not OCR'd. They can be removed, not converted to text formats.
+13. **Downloader scope** remains public/permitted sources only: MP4 and MP3 outputs; no DRM, paywall, live or private content.
+
+## Licensing
+
+14. No `LICENSE` file has been added because no license decision was provided by the owner. FFmpeg Essentials from gyan.dev is GPL; review obligations before redistribution.

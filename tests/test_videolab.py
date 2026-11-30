@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 import unittest
+import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def make_task(kind: str = "test") -> Task:
 
 def setUpModule() -> None:
     global OUTPUTS_BEFORE
+    os.environ["VIDEOLAB_AUTH"] = "0"  # tests run without the web login gate
     WORK.mkdir(parents=True, exist_ok=True)
     OUTPUTS_BEFORE = {p.name for p in config.OUTPUT_DIR.iterdir() if p.is_file()}
     ffmpeg = ff.ffmpeg()
@@ -423,7 +425,7 @@ class TestReleaseFeatures(unittest.TestCase):
         import app as flask_app
         client = flask_app.app.test_client()
         data = client.get("/api/settings").get_json()["settings"]
-        for key in ("resource_mode", "cpu_threads", "max_upload_mb", "allow_local_urls"):
+        for key in ("resource_mode", "cpu_threads", "max_upload_mb", "allow_local_urls", "output_retention_hours"):
             self.assertIn(key, data)
         original = dict(data)
         try:
@@ -436,6 +438,95 @@ class TestReleaseFeatures(unittest.TestCase):
                 "resource_mode": original["resource_mode"],
                 "max_workers": original["max_workers"],
             })
+
+
+class TestWebSecurity(unittest.TestCase):
+    def setUp(self):
+        import app as flask_app
+        from backend import auth
+
+        self.client = flask_app.app.test_client()
+        self.auth = auth
+        self.old = {
+            "auth": os.environ.get("VIDEOLAB_AUTH"),
+            "user": os.environ.get("VIDEOLAB_ADMIN_USERNAME"),
+            "pass": os.environ.get("VIDEOLAB_ADMIN_PASSWORD"),
+        }
+        self.user = "sec_" + uuid.uuid4().hex[:8]
+        self.password = "Pw!" + uuid.uuid4().hex
+        os.environ["VIDEOLAB_ADMIN_USERNAME"] = self.user
+        os.environ["VIDEOLAB_ADMIN_PASSWORD"] = self.password
+        os.environ["VIDEOLAB_AUTH"] = "1"
+        self.auth.ensure_admin()
+
+    def tearDown(self):
+        for key, value in self.old.items():
+            env_key = {
+                "auth": "VIDEOLAB_AUTH",
+                "user": "VIDEOLAB_ADMIN_USERNAME",
+                "pass": "VIDEOLAB_ADMIN_PASSWORD",
+            }[key]
+            if value is None:
+                os.environ.pop(env_key, None)
+            else:
+                os.environ[env_key] = value
+
+    def test_health_is_safe_and_pages_require_login(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertEqual(data, {"ok": True})
+        self.assertNotIn("tasks", data)
+        self.assertNotIn("path", str(data).lower())
+        self.assertNotIn("paths", data)
+        self.assertEqual(self.client.get("/").status_code, 302)
+
+    def test_secure_session_flags(self):
+        import app as flask_app
+        self.assertTrue(flask_app.app.config["SESSION_COOKIE_HTTPONLY"])
+        self.assertEqual(flask_app.app.config["SESSION_COOKIE_SAMESITE"], "Lax")
+        self.assertEqual(flask_app.app.config["SESSION_COOKIE_NAME"], "videolab_session")
+        self.assertIsInstance(flask_app.app.config["SESSION_COOKIE_SECURE"], bool)
+
+    def test_login_logout_and_csrf(self):
+        page = self.client.get("/login").get_data(as_text=True)
+        import re
+        token_match = re.search(r'name="csrf_token" value="([^"]+)"', page)
+        self.assertIsNotNone(token_match)
+        token = token_match.group(1)
+
+        response = self.client.post("/login", data={
+            "username": self.user, "password": "wrong-password", "csrf_token": token,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("không đúng", response.get_data(as_text=True))
+
+        response = self.client.post("/login", data={
+            "username": self.user, "password": self.password, "csrf_token": token,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+        response = self.client.post("/api/settings", json={})
+        self.assertEqual(response.status_code, 403)
+
+        home = self.client.get("/").get_data(as_text=True)
+        token_match = re.search(r'name="csrf-token" content="([^"]+)"', home)
+        self.assertIsNotNone(token_match)
+        response = self.client.post(
+            "/api/settings", json={}, headers={"X-CSRF-Token": token_match.group(1)}
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            "/api/system/cleanup",
+            json={"scope": "outputs", "hours": 1},
+            headers={"X-CSRF-Token": token_match.group(1)},
+        )
+        self.assertEqual(response.status_code, 400)
+
+        self.client.get("/logout")
+        self.assertEqual(self.client.get("/").status_code, 302)
 
 
 if __name__ == "__main__":

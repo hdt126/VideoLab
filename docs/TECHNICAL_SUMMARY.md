@@ -11,6 +11,7 @@ backend/
   ffmpeg_manager.py        Single source of truth for FFmpeg/FFprobe discovery and capability checks
   ffmpeg_utils.py          Safe subprocess execution, progress parsing, FFprobe JSON
   task_manager.py          ThreadPoolExecutor, cancellation, progress, bounded history
+  task_store.py            Persistence contract for a future Redis/database task store
   downloader.py            yt-dlp downloader: MP4 video or MP3 audio only
   converter.py             Format/resolution/FPS/codec conversion
   compressor.py            CRF/bitrate compression
@@ -57,6 +58,14 @@ Quality tiers are: `best`, `2160`, `1440`, `1080`, `720`, `480`, `360`, or any n
 ## Resource modes
 
 `LOW RESOURCE`, `BALANCED` and `PERFORMANCE` control worker count and FFmpeg thread usage. The defaults favor stability on modest hardware.
+
+## Web runtime and security
+
+- Container runtime: Python 3.10 slim, FFmpeg/FFprobe from apt, Gunicorn `gthread` with one worker.
+- `PORT` from the platform is honoured; local default is 10000 in containers.
+- Single-admin authentication via `backend/auth.py`, PBKDF2-SHA256 password hashes, Flask signed sessions, CSRF tokens and basic rate limiting.
+- `backend/storage.py` provides a local filesystem adapter and a single point to add object storage later.
+- Health endpoint reports safe dependency status without exposing paths or secrets.
 
 ## Limitations
 

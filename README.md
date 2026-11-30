@@ -1,6 +1,6 @@
 # VideoLab
 
-An all-in-one, local video processing application for Windows, built with Python, Flask, FFmpeg, OpenCV and yt-dlp. VideoLab runs entirely on your machine — videos are never uploaded to a cloud service.
+An all-in-one video processing application built with Python, Flask, FFmpeg, OpenCV and yt-dlp. It can run entirely on your own Windows machine, or as a hosted web service when deployed to a platform such as Render.
 
 > Use VideoLab only with content you own or are authorized to process. It does not bypass DRM, paywalls, or access controls.
 
@@ -121,12 +121,32 @@ See `.env.example`. Main variables:
 | Variable | Purpose |
 | --- | --- |
 | `VIDEOLAB_SECRET_KEY` | Flask secret; a random value is generated if unset |
-| `VIDEOLAB_PORT` | Server port (default `5000`) |
+| `PORT` / `VIDEOLAB_PORT` | Server port; Render injects `PORT`, local desktop uses `5000`, container default is `10000` |
 | `VIDEOLAB_HOST` | Bind address (default `127.0.0.1`; Docker uses `0.0.0.0`) |
 | `VIDEOLAB_NO_BROWSER` | Set to `1` to disable auto-opening the browser |
+| `VIDEOLAB_AUTH` | `1` enables single-admin web login; local `start.bat` sets `0` |
+| `VIDEOLAB_COOKIE_SECURE` | `1` for HTTPS deployments; local HTTP mode uses `0` |
+| `VIDEOLAB_ADMIN_USERNAME` / `VIDEOLAB_ADMIN_PASSWORD` | Single admin credentials; no defaults |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Executable path or containing directory |
 | `VIDEOLAB_ALLOW_LOCALHOST` | Set to `1` only for local tests; disabled by default to prevent SSRF |
 | `VIDEOLAB_DEBUG` | Set to `1` to expose raw API errors; logs always go to `logs/videolab.log` |
+
+---
+
+## Privacy and data handling
+
+VideoLab behaves differently depending on how it is run:
+
+| Mode | Where video is processed | Where files are stored |
+|---|---|---|
+| **Local desktop** (`start.bat` on Windows) | On your own computer | `uploads/`, `outputs/`, `temp/` inside the project; no external upload |
+| **Hosted web** (Docker / Render) | On the hosting server | Server-local `uploads/`, `outputs/`, `temp/` |
+
+In hosted mode, files you upload **are sent to the hosting server** for processing. They are not kept private to your browser. The single-admin account controls access to the web interface, but the server operator controls the underlying storage.
+
+Render Free uses an **ephemeral filesystem**: uploaded videos, generated outputs and logs may be lost when the service restarts or redeploys. Do not treat Render Free as permanent storage. Use persistent disk or object storage before relying on it for long-term retention. Output retention is configurable in Settings and cleanup is manual with explicit confirmation.
+
+No analytics, telemetry, or third-party cloud storage is integrated by default. Downloader sends public URLs to yt-dlp to fetch permitted content; it does not bypass DRM or access controls.
 
 ---
 
@@ -150,21 +170,27 @@ See `.env.example`. Main variables:
 - Fast cut uses keyframes and is less precise than accurate cut.
 - Downloader supports public, permitted sources only; no DRM, paywall, live or private content.
 - AV1/H.265/VP9 encoding is slow on modest CPUs.
-- The app is designed for a single local user; it has no authentication or multi-tenancy.
+- Web deployments use a single administrator account created from environment variables; there is no public registration or multi-tenancy.
 - ffmpeg build from gyan.dev Essentials is GPL; review license obligations before redistribution.
 
 ---
 
 ## Deployment
 
-For Linux/container hosting, FFmpeg is installed in the image and `FFMPEG_PATH` / `FFPROBE_PATH` point to `/usr/bin`. Example:
+For Linux/container hosting, FFmpeg is installed in the image and `FFMPEG_PATH` / `FFPROBE_PATH` point to `/usr/bin`. The container uses Gunicorn with one worker (task state is in memory) and listens on `${PORT:-10000}`.
 
 ```bash
 docker build -t videolab .
-docker run -p 5000:5000 -e VIDEOLAB_SECRET_KEY=... videolab
+docker run -p 10000:10000 \
+  -e VIDEOLAB_SECRET_KEY=... \
+  -e VIDEOLAB_ADMIN_USERNAME=admin \
+  -e VIDEOLAB_ADMIN_PASSWORD=... \
+  videolab
 ```
 
-A `render.yaml` is included as a starting point. Production deployment has not been executed as part of this release. Local storage is used for uploads/outputs; add persistent storage or object storage for long-term hosting.
+Web authentication is enabled by default (`VIDEOLAB_AUTH=1`). Set the admin credentials through environment variables; no public registration is provided. The local `start.bat` sets `VIDEOLAB_AUTH=0` for a single-user desktop session.
+
+`render.yaml` provisions a free Docker web service with `/health` checks. Render's filesystem is ephemeral: uploaded and generated videos are not permanently stored. Add persistent/object storage before relying on it for long-term hosting. Production deployment has not been executed as part of this release.
 
 ---
 

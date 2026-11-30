@@ -11,12 +11,13 @@ UPLOAD_DIR = BASE_DIR / "uploads"
 OUTPUT_DIR = BASE_DIR / "outputs"
 TEMP_DIR = BASE_DIR / "temp"
 LOG_DIR = BASE_DIR / "logs"
+INSTANCE_DIR = BASE_DIR / "instance"
 TOOLS_DIR = BASE_DIR / "tools"
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATE_DIR = BASE_DIR / "templates"
 SETTINGS_FILE = BASE_DIR / "settings.json"
 
-for _dir in (UPLOAD_DIR, OUTPUT_DIR, TEMP_DIR, LOG_DIR, TOOLS_DIR, STATIC_DIR / "assets"):
+for _dir in (UPLOAD_DIR, OUTPUT_DIR, TEMP_DIR, LOG_DIR, INSTANCE_DIR, TOOLS_DIR, STATIC_DIR / "assets"):
     _dir.mkdir(parents=True, exist_ok=True)
 
 # Upload limit (bytes). Large videos are supported but the browser/server needs
@@ -33,6 +34,7 @@ DEFAULT_SETTINGS = {
     "default_preset": "medium",
     "audio_bitrate": "192k",
     "cleanup_hours": 24,
+    "output_retention_hours": 168,
     "ffmpeg_dir": "",
     "port": 5000,
     "open_browser": True,
@@ -82,6 +84,10 @@ def save_settings(values: dict) -> dict:
         current["cleanup_hours"] = max(0, min(24 * 30, int(current["cleanup_hours"])))
     except (TypeError, ValueError):
         current["cleanup_hours"] = DEFAULT_SETTINGS["cleanup_hours"]
+    try:
+        current["output_retention_hours"] = max(1, min(24 * 90, int(current.get("output_retention_hours", 168))))
+    except (TypeError, ValueError):
+        current["output_retention_hours"] = DEFAULT_SETTINGS["output_retention_hours"]
     if current["default_preset"] not in {
         "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"
     }:

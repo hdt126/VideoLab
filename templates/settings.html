@@ -125,6 +125,15 @@
       </div>
       <div class="settings-row">
         <div class="sr-main">
+          <strong>Thời gian lưu output</strong>
+          <p>Output cũ hơn số giờ này chỉ bị xóa khi bạn bấm “Xóa output cũ” và xác nhận. Không tự động xóa.</p>
+        </div>
+        <div class="sr-control">
+          <div class="input-suffix"><input class="input" id="setOutputRetention" type="number" min="1" max="2160" step="1" value="168"><span>giờ</span></div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="sr-main">
           <strong>Thư mục FFmpeg</strong>
           <p>Đường dẫn tùy chỉnh chứa ffmpeg.exe và ffprobe.exe. Để trống để dùng tools/ffmpeg hoặc PATH.</p>
         </div>
@@ -163,7 +172,7 @@
       <div class="card-head">
         <div class="card-head-text">
           <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg> Dung lượng &amp; dọn dẹp</div>
-          <div class="card-sub">Tệp upload và output không tự xóa để tránh mất dữ liệu của bạn.</div>
+          <div class="card-sub">Upload/output không tự xóa. Trên Render Free, filesystem là tạm thời — file có thể mất khi restart hoặc redeploy.</div>
         </div>
       </div>
       <div class="kv-grid mb-16" id="setStorage">
@@ -179,6 +188,7 @@
         </div>
         <button class="btn btn-ghost" id="cleanTemp" type="button">Dọn temp cũ</button>
         <button class="btn btn-ghost" id="cleanUploads" type="button">Xóa uploads cũ</button>
+        <button class="btn btn-ghost" id="cleanOutputs" type="button">Xóa output cũ</button>
         <button class="btn btn-ghost" data-open-folder="uploads" type="button">Mở uploads</button>
         <button class="btn btn-ghost" data-open-folder="outputs" type="button">Mở outputs</button>
         <button class="btn btn-ghost" data-open-folder="temp" type="button">Mở temp</button>

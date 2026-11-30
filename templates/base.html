@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
+  <meta name="csrf-token" content="{{ csrf_token_value }}">
   <title>{{ page_title }} · VideoLab</title>
   <link rel="icon" href="{{ url_for('static', filename='assets/favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
@@ -119,6 +120,11 @@
           <a class="icon-btn" href="/settings" aria-label="Cài đặt">
             <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg>
           </a>
+          {% if auth_enabled %}
+          <a class="icon-btn" href="/logout" aria-label="Đăng xuất" title="Đăng xuất">
+            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-x"></use></svg>
+          </a>
+          {% endif %}
         </div>
       </header>
 

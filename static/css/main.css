@@ -930,3 +930,16 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .topbar-actions .icon-btn:not(.activity-btn) { display: none; }
   .page-head { align-items: flex-start; }
 }
+
+/* Authentication */
+.auth-body { display: grid; place-items: center; min-height: 100vh; }
+.auth-wrap { width: min(420px, calc(100% - 32px)); position: relative; z-index: 1; }
+.auth-card { padding: 26px; }
+.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.auth-brand .brand-mark {
+  width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--grad); color: #fff;
+}
+.auth-brand strong { display: block; font-size: 17px; }
+.auth-brand small { color: var(--faint); font-size: 11px; }
+.auth-card h2 { font-size: 22px; margin-bottom: 4px; }

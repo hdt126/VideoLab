@@ -70,7 +70,9 @@ ffmpeg*.zip
 VideoLab_Backup_*/
 VideoLab_Final_Release/
 VideoLab_Full_Audit_Report/
+VideoLab_Production_Release/
 GITHUB_PUBLICATION_REPORT.md
+GITHUB_RELEASE_STATUS.md
 
 # --- Editors / OS / Node ---
 .DS_Store
