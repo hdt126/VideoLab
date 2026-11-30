@@ -250,5 +250,4 @@ class TaskManager:
         self._executor.shutdown(wait=False, cancel_futures=True)
 
 
-settings = config.load_settings()
-manager = TaskManager(max_workers=settings["max_workers"])
+manager = TaskManager(max_workers=config.resource_limits()["max_workers"])

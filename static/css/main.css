@@ -943,3 +943,4 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .auth-brand strong { display: block; font-size: 17px; }
 .auth-brand small { color: var(--faint); font-size: 11px; }
 .auth-card h2 { font-size: 22px; margin-bottom: 4px; }
+.logout-form { display: inline-flex; margin: 0; }

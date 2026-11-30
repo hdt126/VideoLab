@@ -7,6 +7,8 @@
 | Single-admin authentication | CONFIRMED | `backend/auth.py`, credentials only from `VIDEOLAB_ADMIN_USERNAME` / `VIDEOLAB_ADMIN_PASSWORD`; no default account/password; no public registration |
 | Password hashing | CONFIRMED | PBKDF2-SHA256, per-user salt, 200,000 iterations, constant-time compare |
 | Session cookies | CONFIRMED | `videolab_session`, `HttpOnly`, `SameSite=Lax`, 12h lifetime, `Secure` from `VIDEOLAB_COOKIE_SECURE` |
+| Login redirect | CONFIRMED | `_safe_next()` only allows internal paths; rejects external URLs, `//host`, schemes and netlocs |
+| Logout | CONFIRMED | POST only with CSRF token; session cleared; GET returns 405 |
 | Login rate limit | CONFIRMED | 5 attempts/minute per address |
 | General POST rate limit | CONFIRMED | 300 requests/minute per address |
 | CSRF | CONFIRMED | Session-bound token in `<meta name="csrf-token">` and login form; `X-CSRF-Token` required for API POST/PUT/PATCH/DELETE |
@@ -16,6 +18,7 @@
 | Command safety | CONFIRMED | Every subprocess uses list arguments with `shell=False`; no user-supplied FFmpeg command string |
 | Secret handling | CONFIRMED | `SECRET_KEY` from env; no secrets in repo; request logs contain method/path/status only |
 | Health endpoint | CONFIRMED | Returns exactly `{"ok": true}`; no tasks, paths or dependency details |
+| Resource caps | CONFIRMED | `VIDEOLAB_MAX_WORKERS`, `VIDEOLAB_MAX_UPLOAD_MB` cap Settings values at startup; cloud mode defaults to 1 task / 100 MB |
 | Security headers | CONFIRMED | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, basic CSP, `Cache-Control: no-store` for APIs |
 
 ## Tests

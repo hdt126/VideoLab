@@ -199,12 +199,37 @@ def cleanup_temp(hours: int | None = None) -> int:
     return removed
 
 
-def max_upload_bytes() -> int:
-    """Configurable upload limit in bytes (default 12 GB)."""
+def _env_int(name: str) -> int:
     try:
-        return int(load_settings().get("max_upload_mb", 12288)) * 1024 * 1024
+        return max(0, int(os.environ.get(name) or 0))
     except (TypeError, ValueError):
-        return MAX_CONTENT_LENGTH
+        return 0
+
+
+def cloud_worker_cap() -> int:
+    """Hard concurrency cap supplied by the hosting platform."""
+    return _env_int("VIDEOLAB_MAX_WORKERS")
+
+
+def cloud_upload_cap_mb() -> int:
+    """Hard upload cap supplied by the hosting platform."""
+    return _env_int("VIDEOLAB_MAX_UPLOAD_MB")
+
+
+def is_cloud() -> bool:
+    return bool(cloud_worker_cap() or cloud_upload_cap_mb() or os.environ.get("VIDEOLAB_CLOUD") == "1")
+
+
+def max_upload_bytes() -> int:
+    """Configurable upload limit in bytes, capped by cloud limits."""
+    try:
+        mb = int(load_settings().get("max_upload_mb", 12288))
+    except (TypeError, ValueError):
+        mb = 12288
+    cap = cloud_upload_cap_mb()
+    if cap:
+        mb = min(mb, cap)
+    return max(1, mb) * 1024 * 1024
 
 
 def resource_limits() -> dict:
@@ -221,12 +246,17 @@ def resource_limits() -> dict:
     else:  # balanced
         threads = threads or 2
         workers = min(workers, 2)
+    worker_cap = cloud_worker_cap()
+    if worker_cap:
+        workers = min(workers, worker_cap)
+        threads = threads or 1
     return {
         "mode": mode,
         "cpu_threads": threads,
         "max_workers": max(1, min(8, workers)),
         "max_upload_bytes": max_upload_bytes(),
         "log_retention_hours": int(settings.get("log_retention_hours") or 168),
+        "cloud": is_cloud(),
     }
 
 

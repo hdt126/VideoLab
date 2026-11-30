@@ -32,6 +32,9 @@ Set these in the Render Dashboard. **Do not paste them into source code or chat.
 | `VIDEOLAB_ADMIN_USERNAME` | Your admin username |
 | `VIDEOLAB_ADMIN_PASSWORD` | A strong password |
 | `VIDEOLAB_ALLOW_LOCALHOST` | `0` |
+| `VIDEOLAB_CLOUD` | `1` — shows the ephemeral-storage warning |
+| `VIDEOLAB_MAX_WORKERS` | `1` — one video task at a time |
+| `VIDEOLAB_MAX_UPLOAD_MB` | `100` — hard upload cap on Free |
 | `VIDEOLAB_DEBUG` | `0` |
 | `VIDEOLAB_HOST` | `0.0.0.0` |
 | `VIDEOLAB_NO_BROWSER` | `1` |
@@ -65,6 +68,7 @@ These must succeed. VideoLab also logs FFmpeg/FFprobe versions at startup.
 Render's default filesystem is ephemeral. Uploads, outputs and logs are **not guaranteed after a restart or redeploy**.
 
 - For evaluation: the current local adapter is sufficient.
+- Cloud caps from `VIDEOLAB_MAX_WORKERS` and `VIDEOLAB_MAX_UPLOAD_MB` override higher values in Settings; a banner warns users on every page.
 - Temporary files are cleaned using the `cleanup_hours` setting.
 - Output files are **never deleted automatically**. Set `output_retention_hours` in Settings and use **Xóa output cũ** with explicit confirmation when you want to remove old results.
 - For production: attach a persistent disk or implement object storage in `backend/storage.py`.

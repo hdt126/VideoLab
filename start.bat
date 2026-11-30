@@ -8,6 +8,9 @@ set "PYTHONIOENCODING=utf-8"
 if not defined VIDEOLAB_AUTH set "VIDEOLAB_AUTH=0"
 if not defined VIDEOLAB_COOKIE_SECURE set "VIDEOLAB_COOKIE_SECURE=0"
 if not defined VIDEOLAB_PORT set "VIDEOLAB_PORT=5000"
+set "VIDEOLAB_CLOUD=0"
+set "VIDEOLAB_MAX_WORKERS="
+set "VIDEOLAB_MAX_UPLOAD_MB="
 set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 
 if exist "%VENV_PY%" (

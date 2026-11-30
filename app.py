@@ -16,8 +16,10 @@ import traceback
 import uuid
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlparse
 
 from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from werkzeug.exceptions import HTTPException
 
 import config
 from backend import auth, compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
@@ -71,6 +73,7 @@ def inject_common():
         "auth_enabled": auth.enabled(),
         "current_user": auth.current_user(),
         "csrf_token_value": auth.csrf_token() if auth.enabled() else "",
+        "cloud_mode": config.is_cloud(),
     }
 
 
@@ -268,6 +271,17 @@ def page_settings():
     return _page("settings")
 
 
+def _safe_next(target: str | None) -> str:
+    """Only allow local relative paths for post-login redirects."""
+    text = str(target or "").strip()
+    if not text:
+        return "/"
+    parsed = urlparse(text)
+    if parsed.scheme or parsed.netloc or not text.startswith("/") or text.startswith("//") or "\\" in text:
+        return "/"
+    return text
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -276,7 +290,7 @@ def login():
         password = request.form.get("password") or ""
         if auth.verify(username, password):
             auth.login_user(username)
-            return redirect(request.args.get("next") or "/")
+            return redirect(_safe_next(request.args.get("next") or request.form.get("next")))
         error = "Tên đăng nhập hoặc mật khẩu không đúng."
     return render_template(
         "login.html", active="login", page_title="Đăng nhập",
@@ -284,7 +298,7 @@ def login():
     )
 
 
-@app.get("/logout")
+@app.post("/logout")
 def logout():
     auth.logout_user()
     return redirect(url_for("login"))
@@ -899,6 +913,8 @@ def handle_not_found(exc):
 def handle_exception(exc):
     if isinstance(exc, ApiError):
         return handle_api_error(exc)
+    if isinstance(exc, HTTPException):
+        return exc
     app.logger.error("Unhandled error: %s\n%s", exc, traceback.format_exc())
     if os.environ.get("VIDEOLAB_DEBUG") == "1":
         detail = str(exc) or "Lỗi máy chủ nội bộ"

@@ -121,14 +121,23 @@
             <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-settings"></use></svg>
           </a>
           {% if auth_enabled %}
-          <a class="icon-btn" href="/logout" aria-label="Đăng xuất" title="Đăng xuất">
-            <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-x"></use></svg>
-          </a>
+          <form class="logout-form" method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token_value }}">
+            <button class="icon-btn" type="submit" aria-label="Đăng xuất" title="Đăng xuất">
+              <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-x"></use></svg>
+            </button>
+          </form>
           {% endif %}
         </div>
       </header>
 
       <main class="content">
+        {% if cloud_mode %}
+        <div class="notice warn mb-16">
+          <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
+          <span><strong>Render Free:</strong> filesystem là tạm thời. Video upload/output có thể mất khi restart hoặc redeploy. Giới hạn upload 100 MB và 1 tác vụ video đồng thời.</span>
+        </div>
+        {% endif %}
         <div class="notice danger mb-16" id="ffmpegWarning" hidden>
           <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-alert"></use></svg>
           <span id="ffmpegWarningText">FFmpeg chưa sẵn sàng. Các tác vụ xử lý video sẽ báo lỗi cho đến khi bạn cấu hình đường dẫn trong Settings.</span>

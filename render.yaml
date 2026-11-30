@@ -23,6 +23,12 @@ services:
         value: 1
       - key: VIDEOLAB_DEBUG
         value: 0
+      - key: VIDEOLAB_CLOUD
+        value: 1
+      - key: VIDEOLAB_MAX_WORKERS
+        value: 1
+      - key: VIDEOLAB_MAX_UPLOAD_MB
+        value: 100
       - key: VIDEOLAB_HOST
         value: 0.0.0.0
       - key: FFMPEG_PATH

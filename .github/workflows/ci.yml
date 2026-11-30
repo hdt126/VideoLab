@@ -1,0 +1,81 @@
+name: VideoLab CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install FFmpeg and FFprobe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          python -m compileall -q app.py config.py backend tests
+
+      - name: Run unit tests
+        env:
+          VIDEOLAB_AUTH: "0"
+        run: |
+          python -m unittest tests.test_videolab -v
+
+      - name: Build Docker image
+        run: |
+          docker build -t videolab-ci .
+
+      - name: Run Docker container
+        run: |
+          docker run -d --name videolab-ci \
+            -p 10000:10000 \
+            -e PORT=10000 \
+            -e VIDEOLAB_SECRET_KEY=ci-only-not-a-secret \
+            -e VIDEOLAB_AUTH=0 \
+            -e VIDEOLAB_NO_BROWSER=1 \
+            videolab-ci
+
+      - name: Wait for health endpoint
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:10000/health; then
+              echo "Health check passed"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed"
+          docker logs videolab-ci || true
+          exit 1
+
+      - name: Verify FFmpeg in container
+        run: |
+          docker exec videolab-ci ffmpeg -version
+          docker exec videolab-ci ffprobe -version
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker logs videolab-ci || true
+          docker rm -f videolab-ci || true

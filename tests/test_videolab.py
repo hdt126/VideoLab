@@ -19,6 +19,7 @@ import unittest
 import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import config
 from backend import compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
@@ -421,6 +422,29 @@ class TestReleaseFeatures(unittest.TestCase):
         client = flask_app.app.test_client()
         self.assertEqual(client.get("/tasks").status_code, 200)
 
+    def test_cloud_resource_limits(self):
+        from backend.task_manager import TaskManager
+        old_workers = os.environ.get("VIDEOLAB_MAX_WORKERS")
+        old_upload = os.environ.get("VIDEOLAB_MAX_UPLOAD_MB")
+        try:
+            os.environ["VIDEOLAB_MAX_WORKERS"] = "1"
+            os.environ["VIDEOLAB_MAX_UPLOAD_MB"] = "100"
+            self.assertTrue(config.is_cloud())
+            limits = config.resource_limits()
+            self.assertEqual(limits["max_workers"], 1)
+            self.assertEqual(config.max_upload_bytes(), 100 * 1024 * 1024)
+            tm = TaskManager(max_workers=limits["max_workers"])
+            try:
+                self.assertEqual(tm.max_workers, 1)
+            finally:
+                tm.shutdown()
+        finally:
+            for key, value in (("VIDEOLAB_MAX_WORKERS", old_workers), ("VIDEOLAB_MAX_UPLOAD_MB", old_upload)):
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
     def test_new_settings_fields(self):
         import app as flask_app
         client = flask_app.app.test_client()
@@ -525,8 +549,42 @@ class TestWebSecurity(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-        self.client.get("/logout")
+        self.assertEqual(self.client.get("/logout").status_code, 405)
+        response = self.client.post(
+            "/logout",
+            data={"csrf_token": token_match.group(1)},
+        )
+        self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.get("/").status_code, 302)
+
+
+    def test_unauthorized_api_returns_json_401(self):
+        for path in ("/api/tasks", "/api/outputs", "/api/status", "/api/settings", "/api/files/output/x.mp4"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 401, path)
+            self.assertIsInstance(response.get_json(), dict)
+
+    def test_login_redirect_only_allows_internal_paths(self):
+        import re
+        cases = {
+            "/tasks": "/tasks",
+            "https://example.com/steal": "/",
+            "//example.com": "/",
+            "javascript:alert(1)": "/",
+        }
+        for index, (target, expected) in enumerate(cases.items()):
+            page = self.client.get(
+                "/login?next=" + quote(target, safe=""),
+                environ_overrides={"REMOTE_ADDR": f"10.9.0.{index + 1}"},
+            ).get_data(as_text=True)
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+            response = self.client.post(
+                "/login?next=" + quote(target, safe=""),
+                data={"username": self.user, "password": self.password, "csrf_token": token},
+                environ_overrides={"REMOTE_ADDR": f"10.9.0.{index + 1}"},
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response.headers["Location"].endswith(expected), target)
 
 
 if __name__ == "__main__":

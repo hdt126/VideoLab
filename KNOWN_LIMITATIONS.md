@@ -14,6 +14,9 @@
 7. **In-process rate limiting.** The limiter is per worker; it is adequate only while running one Gunicorn worker.
 8. **Secure cookies require HTTPS.** `VIDEOLAB_COOKIE_SECURE=1` is set for Render; local desktop mode sets it to `0` so HTTP works.
 9. **No third-party penetration test** was performed. Gitleaks was not installed; a manual secret scan was used.
+10. **Cloud caps are hard limits.** `VIDEOLAB_MAX_WORKERS=1` and `VIDEOLAB_MAX_UPLOAD_MB=100` cannot be raised through Settings on Render Free. This is intentional but limits large files.
+11. **Login redirects are internal-only.** External `next` URLs are rejected; this may surprise users who bookmark deep links with external hosts.
+12. **Logout requires POST + CSRF.** A plain GET to `/logout` returns 405 by design.
 
 ## FFmpeg / processing
 

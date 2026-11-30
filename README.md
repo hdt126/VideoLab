@@ -127,6 +127,9 @@ See `.env.example`. Main variables:
 | `VIDEOLAB_AUTH` | `1` enables single-admin web login; local `start.bat` sets `0` |
 | `VIDEOLAB_COOKIE_SECURE` | `1` for HTTPS deployments; local HTTP mode uses `0` |
 | `VIDEOLAB_ADMIN_USERNAME` / `VIDEOLAB_ADMIN_PASSWORD` | Single admin credentials; no defaults |
+| `VIDEOLAB_CLOUD` | `1` marks a hosted deployment and shows the ephemeral-storage warning |
+| `VIDEOLAB_MAX_WORKERS` | Cloud hard cap for concurrent video tasks (Render Free: `1`) |
+| `VIDEOLAB_MAX_UPLOAD_MB` | Cloud hard cap for uploads (Render Free: `100`) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Executable path or containing directory |
 | `VIDEOLAB_ALLOW_LOCALHOST` | Set to `1` only for local tests; disabled by default to prevent SSRF |
 | `VIDEOLAB_DEBUG` | Set to `1` to expose raw API errors; logs always go to `logs/videolab.log` |
@@ -201,6 +204,8 @@ Web authentication is enabled by default (`VIDEOLAB_AUTH=1`). Set the admin cred
 ```
 
 The suite creates small synthetic videos with FFmpeg and does not use personal media.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same suite on Python 3.10 + FFmpeg, then builds the Docker image, starts the container, checks `/health`, and verifies `ffmpeg`/`ffprobe` inside the container. CI uses only dummy non-secret values.
 
 ---
 
