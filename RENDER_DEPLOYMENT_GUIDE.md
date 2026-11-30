@@ -35,6 +35,7 @@ Set these in the Render Dashboard. **Do not paste them into source code or chat.
 | `VIDEOLAB_CLOUD` | `1` — shows the ephemeral-storage warning |
 | `VIDEOLAB_MAX_WORKERS` | `1` — one video task at a time |
 | `VIDEOLAB_MAX_UPLOAD_MB` | `100` — hard upload cap on Free |
+| `VIDEOLAB_MAX_PENDING_TASKS` | `10` — reject extra queued jobs with HTTP 429 |
 | `VIDEOLAB_DEBUG` | `0` |
 | `VIDEOLAB_HOST` | `0.0.0.0` |
 | `VIDEOLAB_NO_BROWSER` | `1` |
@@ -72,6 +73,7 @@ Render's default filesystem is ephemeral. Uploads, outputs and logs are **not gu
 - Temporary files are cleaned using the `cleanup_hours` setting.
 - Output files are **never deleted automatically**. Set `output_retention_hours` in Settings and use **Xóa output cũ** with explicit confirmation when you want to remove old results.
 - For production: attach a persistent disk or implement object storage in `backend/storage.py`.
+- `storage_config()` reads only optional, non-secret variables (`VIDEOLAB_STORAGE_BACKEND`, `VIDEOLAB_STORAGE_BUCKET`, `VIDEOLAB_STORAGE_ENDPOINT`, `VIDEOLAB_STORAGE_PREFIX`). Credentials must stay in the hosting secret store; VideoLab does not contact or register any provider.
 - Do not claim generated videos are permanent until storage is configured.
 
 ## 7. Custom domain and HTTPS

@@ -31,6 +31,8 @@ if errorlevel 1 goto :venv_failed
 set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 
 :deps
+"%VENV_PY%" -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)"
+if errorlevel 1 goto :python_too_old
 echo [VideoLab] Cài đặt/cập nhật dependencies từ requirements.txt ...
 "%VENV_PY%" -m pip install --upgrade pip
 "%VENV_PY%" -m pip install -r requirements.txt
@@ -58,8 +60,14 @@ pause
 exit /b 0
 
 :no_python
-echo [VideoLab] Khong tim thay Python 3.10+. Khong cai dat tu dong.
-echo Cai Python thu cong hoac dung Python co san trong Thonny.
+echo [VideoLab] Khong tim thay Python 3.11+. Khong cai dat tu dong.
+echo Cai Python 3.11+ thu cong tu python.org, tick "Add Python to PATH".
+pause
+exit /b 1
+
+:python_too_old
+echo [VideoLab] Python hien tai duoi 3.11. yt-dlp stable 2026.11.23 yeu cau Python 3.11+.
+echo Hay cap nhat Python hoac tao lai .venv bang Python 3.11+, roi chay setup.bat.
 pause
 exit /b 1
 

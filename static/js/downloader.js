@@ -14,6 +14,7 @@
   };
   let info = null;
   let outputType = "mp4";
+  let lastRequest = null;
 
   function setError(message) {
     const box = $("analyzeError");
@@ -98,19 +99,21 @@
     const host = $("downloadTasks");
     const existing = host.querySelector(`[data-task-id="${task.id}"]`);
     const card = VL.taskCard(task, { titleLength: 70 });
+    if (task.status === "failed" && lastRequest) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-sm btn-ghost mt-8";
+      retry.textContent = "Thử lại";
+      retry.addEventListener("click", () => startDownload(lastRequest));
+      card.appendChild(retry);
+    }
     if (existing) existing.replaceWith(card);
     else host.appendChild(card);
     $("downloadTaskCard").hidden = false;
   }
 
-  async function download() {
-    if (!info) return;
-    const body = {
-      url: info.url,
-      title: info.title,
-      output_type: outputType,
-      quality: outputType === "mp4" ? $("qualitySelect").value : "best",
-    };
+  async function startDownload(body) {
+    lastRequest = body;
     const button = $("downloadBtn");
     VL.setBusy(button, true, "Đang bắt đầu…");
     try {
@@ -137,6 +140,16 @@
     } finally {
       VL.setBusy(button, false);
     }
+  }
+
+  function download() {
+    if (!info) return;
+    startDownload({
+      url: info.url,
+      title: info.title,
+      output_type: outputType,
+      quality: outputType === "mp4" ? $("qualitySelect").value : "best",
+    });
   }
 
   $("analyzeBtn").addEventListener("click", analyze);

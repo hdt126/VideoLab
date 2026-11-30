@@ -18,6 +18,10 @@ class TaskCancelled(Exception):
     """Raised inside a worker when the user cancels a task."""
 
 
+class TaskQueueFull(RuntimeError):
+    """Raised when too many tasks are waiting/running on a small instance."""
+
+
 @dataclass
 class Task:
     id: str
@@ -121,16 +125,21 @@ class TaskManager:
     shared store such as Redis or a database is integrated.
     """
 
-    def __init__(self, max_workers: int = 2) -> None:
+    def __init__(self, max_workers: int = 2, max_pending: int | None = None) -> None:
         self._tasks: dict[str, Task] = {}
         self._order: list[str] = []
         self._lock = threading.Lock()
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="videolab")
         self._max_workers = max_workers
+        self._max_pending = max(1, int(max_pending or config.resource_limits()["max_pending_tasks"]))
 
     @property
     def max_workers(self) -> int:
         return self._max_workers
+
+    @property
+    def max_pending(self) -> int:
+        return self._max_pending
 
     def set_max_workers(self, value: int) -> None:
         value = max(1, min(8, int(value)))
@@ -144,6 +153,12 @@ class TaskManager:
     def submit(self, kind: str, label: str, worker: Callable[[Task], dict | None], meta: dict | None = None) -> Task:
         task = Task(id=uuid.uuid4().hex[:12], kind=kind, label=label, meta=meta or {})
         with self._lock:
+            active = sum(1 for t in self._tasks.values() if t.status in ("queued", "running"))
+            if active >= self._max_pending:
+                raise TaskQueueFull(
+                    f"Đang có {active} tác vụ chờ/xử lý. Giới hạn phiên bản này là {self._max_pending}. "
+                    "Hãy đợi tác vụ hiện tại hoàn tất."
+                )
             self._tasks[task.id] = task
             self._order.append(task.id)
             # Keep the in-memory history bounded.
@@ -250,4 +265,8 @@ class TaskManager:
         self._executor.shutdown(wait=False, cancel_futures=True)
 
 
-manager = TaskManager(max_workers=config.resource_limits()["max_workers"])
+_limits = config.resource_limits()
+manager = TaskManager(
+    max_workers=_limits["max_workers"],
+    max_pending=_limits["max_pending_tasks"],
+)

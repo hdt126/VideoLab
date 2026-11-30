@@ -6,14 +6,19 @@ Every successful result is verified with FFprobe before being reported as done.
 """
 from __future__ import annotations
 
+import importlib.util
 import ipaddress
 import shutil
 import socket
+import subprocess
+import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 import config
 from backend import ffmpeg_manager, ffmpeg_utils as ff
+from backend.storage import storage
 from backend.task_manager import Task, TaskCancelled
 
 try:
@@ -34,6 +39,12 @@ QUALITY_LABELS = {
     "360": "360p",
 }
 _MP3_BITRATE = "192k"
+_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be"}
+_MIN_DENO = (2, 3, 0)
+_MIN_NODE = (22, 0, 0)
+_ANALYSIS_TTL = 300
+_ANALYSIS_CACHE: dict[str, tuple[float, dict]] = {}
+_ANALYSIS_LOCK = threading.Lock()
 
 
 class DownloadCancelled(Exception):
@@ -42,8 +53,74 @@ class DownloadCancelled(Exception):
 
 def _require_ytdlp():
     if yt_dlp is None:
-        raise RuntimeError("Chưa cài yt-dlp. Chạy: .venv\\Scripts\\pip install yt-dlp")
+        raise RuntimeError('Chưa cài yt-dlp. Chạy: pip install -U "yt-dlp[default]"')
     return yt_dlp
+
+
+def _version_tuple(text: str) -> tuple[int, ...]:
+    parts = []
+    for chunk in str(text or "").strip().split("."):
+        digits = ""
+        for char in chunk:
+            if char.isdigit():
+                digits += char
+            else:
+                break
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
+def _runtime_version(binary: str) -> tuple[int, ...]:
+    try:
+        proc = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    if proc.returncode != 0:
+        return ()
+    first = (proc.stdout or "").splitlines()
+    return _version_tuple(first[0] if first else "")
+
+
+def js_runtime_status() -> dict:
+    """Report whether a supported JS runtime for yt-dlp-ejs is available."""
+    deno = shutil.which("deno")
+    if deno:
+        version = _runtime_version(deno)
+        if version >= _MIN_DENO:
+            return {"available": True, "runtime": "deno", "version": ".".join(map(str, version))}
+    node = shutil.which("node")
+    if node:
+        version = _runtime_version(node)
+        if version >= _MIN_NODE:
+            return {"available": True, "runtime": "node", "version": ".".join(map(str, version))}
+    return {"available": False, "runtime": None, "version": None}
+
+
+def _is_youtube_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    return host in _YOUTUBE_HOSTS or host.endswith(".youtube.com")
+
+
+def _require_youtube_runtime(url: str) -> None:
+    """Fail early with actionable guidance when YouTube prerequisites are absent."""
+    if not _is_youtube_url(url):
+        return
+    status = js_runtime_status()
+    ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
+    if status["available"] and ejs_available:
+        return
+    if not status["available"] and not ejs_available:
+        detail = (
+            "YouTube cần yt-dlp[default] và JavaScript runtime. "
+            "Cài: pip install -U \"yt-dlp[default]\"; cài Deno >=2.3 từ https://deno.com (hoặc Node >=22)."
+        )
+    elif not status["available"]:
+        detail = "Đã có yt-dlp-ejs nhưng thiếu JavaScript runtime. Cài Deno >=2.3 từ https://deno.com."
+    else:
+        detail = 'Đã có JavaScript runtime nhưng thiếu yt-dlp-ejs. Cài: pip install -U "yt-dlp[default]".'
+    raise RuntimeError(detail)
 
 
 def validate_output_type(value: str) -> str:
@@ -79,7 +156,7 @@ def _ensure_public_url(parsed) -> None:
             ip = ipaddress.ip_address(address)
         except ValueError:
             continue
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
             raise ValueError("URL trỏ tới địa chỉ nội bộ không được phép. Chỉ tải từ nguồn công khai.")
 
 
@@ -90,6 +167,8 @@ def validate_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise ValueError("URL không hợp lệ (chỉ hỗ trợ http/https)")
+    if parsed.username or parsed.password:
+        raise ValueError("URL không được chứa thông tin đăng nhập")
     _ensure_public_url(parsed)
     return url
 
@@ -107,6 +186,10 @@ def _base_opts() -> dict:
         "windowsfilenames": True,
         "ignoreerrors": False,
         "no_color": True,
+        # Deno is enabled by default; Node is an explicit fallback. Unavailable
+        # runtimes are ignored by yt-dlp.
+        # yt-dlp API expects a dict: runtime name -> runtime config.
+        "js_runtimes": {"deno": {}, "node": {}},
     }
     cookies = config.BASE_DIR / "cookies.txt"
     if cookies.is_file():
@@ -114,31 +197,80 @@ def _base_opts() -> dict:
     return opts
 
 
-def _friendly_error(message: str) -> str:
-    low = (message or "").lower()
-    if "sign in to confirm" in low or ("bot" in low and "confirm" in low):
-        return (
-            "Nguồn yêu cầu xác minh đăng nhập (chống bot). Hãy thử lại sau, dùng URL khác, "
-            "hoặc đặt cookies.txt (định dạng Netscape) vào thư mục VideoLab."
-        )
-    if "private video" in low:
-        return "Video ở chế độ riêng tư, không thể tải."
-    if "video unavailable" in low or "removed" in low:
-        return "Video không còn khả dụng hoặc đã bị gỡ."
-    if "unsupported url" in low:
-        return "URL này không được yt-dlp hỗ trợ."
-    if "http error 403" in low:
-        return "Nguồn từ chối truy cập (HTTP 403). Thử cập nhật yt-dlp hoặc dùng cookies.txt."
-    if "drm" in low:
-        return "Nội dung được bảo vệ DRM. VideoLab không vượt qua DRM."
-    if "requested format" in low:
-        return "Định dạng đã chọn không còn khả dụng. Hãy phân tích lại nguồn."
-    if "timed out" in low or "timeout" in low:
-        return "Kết nối tới nguồn bị quá thời gian. Kiểm tra mạng và thử lại."
-    return message
+ERROR_MESSAGES = {
+    "player_response": (
+        "YouTube không trả player response. Kiểm tra yt-dlp stable, Deno >=2.3 và "
+        '"yt-dlp[default]", rồi phân tích lại. Nếu bị chặn bot/hosting, dùng cookies.txt hợp lệ.'
+    ),
+    "js_runtime": (
+        'Thiếu JavaScript runtime cho YouTube. Cài "yt-dlp[default]" và Deno >=2.3 '
+        "từ https://deno.com (hoặc Node >=22), rồi thử lại. Các công cụ khác vẫn dùng được."
+    ),
+    "ejs": (
+        "Thiếu bộ giải challenge yt-dlp-ejs. Cài/cập nhật: "
+        'pip install -U "yt-dlp[default]". Không cần cài riêng phiên bản EJS.'
+    ),
+    "ffmpeg": (
+        "FFmpeg/FFprobe chưa sẵn sàng. Kiểm tra Settings → Thư mục FFmpeg hoặc "
+        "biến FFMPEG_PATH/FFPROBE_PATH, rồi thử lại."
+    ),
+    "bot": (
+        "Nguồn yêu cầu xác minh đăng nhập/chống bot. Thử lại sau hoặc dùng cookies.txt "
+        "(định dạng Netscape) đặt trong thư mục VideoLab."
+    ),
+    "private": "Video ở chế độ riêng tư, không thể tải.",
+    "drm": "Nội dung được bảo vệ DRM. VideoLab không vượt qua DRM.",
+    "unavailable": "Video không còn khả dụng hoặc đã bị gỡ.",
+    "unsupported": "URL này không được hỗ trợ. Hãy dùng link công khai hợp lệ.",
+    "forbidden": "Nguồn từ chối truy cập (HTTP 403). Kiểm tra quyền truy cập hoặc thử lại sau.",
+    "not_found": "Không tìm thấy nguồn hoặc file đã bị xóa. Kiểm tra lại URL rồi thử lại.",
+    "format": "Định dạng đã chọn không còn khả dụng. Hãy phân tích lại video.",
+    "timeout": "Kết nối tới nguồn bị quá thời gian. Kiểm tra mạng rồi thử lại.",
+}
+
+
+def classify_error(message: str) -> str:
+    low = str(message or "").lower()
+    checks = (
+        ("player_response", ("player response", "player_response")),
+        ("js_runtime", ("javascript runtime", "js runtime", "deno", "node.js")),
+        ("ejs", ("yt-dlp-ejs", "challenge solver", "ejs")),
+        ("ffmpeg", ("ffmpeg", "ffprobe")),
+        ("bot", ("sign in to confirm", "bot", "captcha")),
+        ("private", ("private video",)),
+        ("drm", ("drm", "protected content")),
+        ("format", ("requested format", "no such format")),
+        ("unavailable", ("video unavailable", "removed", "has been removed")),
+        ("unsupported", ("unsupported url",)),
+        ("forbidden", ("http error 403", "403 forbidden", "access denied")),
+        ("not_found", ("http error 404", "file not found", "unable to download webpage")),
+        ("timeout", ("timed out", "timeout", "temporary failure")),
+    )
+    for category, needles in checks:
+        if any(needle in low for needle in needles):
+            return category
+    return "unknown"
+
+
+def friendly_error(message: str) -> str:
+    """Return a short, Vietnamese, non-technical message for the UI."""
+    category = classify_error(message)
+    if category in ERROR_MESSAGES:
+        return ERROR_MESSAGES[category]
+    text = " ".join(str(message or "").split()).strip()
+    if not text:
+        return "Không phân tích/tải được nguồn này. Vui lòng thử lại."
+    if len(text) > 160:
+        text = text[:157] + "…"
+    return "Không phân tích/tải được nguồn này. Chi tiết: " + text
+
+
+# Backwards-compatible internal name used throughout this module.
+_friendly_error = friendly_error
 
 
 def _extract_info(url: str) -> dict:
+    _require_youtube_runtime(url)
     ytdlp = _require_ytdlp()
     opts = _base_opts()
     opts["skip_download"] = True
@@ -205,13 +337,19 @@ def _source_heights(info: dict, url: str) -> list[int]:
 
 
 def analyze(url: str) -> dict:
-    """Analyze without downloading. Technical details stay internal."""
+    """Analyze without downloading. Results are cached briefly to avoid slow repeats."""
     url = validate_url(url)
+    now = time.time()
+    with _ANALYSIS_LOCK:
+        cached = _ANALYSIS_CACHE.get(url)
+        if cached and now - cached[0] < _ANALYSIS_TTL:
+            return dict(cached[1])
+
     info = _extract_info(url)
     rows = _format_rows(info)
     heights = _source_heights(info, url)
     duration = float(info.get("duration") or 0)
-    return {
+    result = {
         "url": info.get("webpage_url") or url,
         "title": info.get("title") or "Video",
         "uploader": info.get("uploader") or info.get("channel") or "",
@@ -226,6 +364,9 @@ def analyze(url: str) -> dict:
         "quality_labels": QUALITY_LABELS,
         "output_types": sorted(OUTPUT_TYPES),
     }
+    with _ANALYSIS_LOCK:
+        _ANALYSIS_CACHE[url] = (now, dict(result))
+    return result
 
 
 def _validate_quality_available(quality: str, heights: list[int]) -> None:
@@ -360,6 +501,8 @@ def download(
 
     ffmpeg_manager.require_ffmpeg()
     ffmpeg_manager.require_ffprobe()
+    if storage.is_low():
+        raise RuntimeError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi tải.")
 
     info = _extract_info(url)
     heights = _source_heights(info, url)
@@ -396,6 +539,8 @@ def download(
         files = _collect_files(tmpdir)
         if not files:
             raise RuntimeError("Tải xong nhưng không tìm thấy tệp dữ liệu. Kiểm tra nguồn và dung lượng ổ đĩa.")
+        if storage.is_low():
+            raise RuntimeError("Ổ đĩa gần đầy sau khi tải. Không thể tạo file đầu ra.")
         source = files[0]
         source_data = _stream_info(source)
         title = (info or {}).get("title") or task.label

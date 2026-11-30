@@ -63,7 +63,7 @@ Local Docker is unavailable, so build/run, port binding, Gunicorn startup and in
 
 The first CI run (`46435739247`) failed only because `test_ffmpeg_path_env_override` used a Windows-only path on Ubuntu. The test was made platform-independent and CI was re-run.
 
-**Final CI result: PASS** — workflow `46436566353` (commit `45e0d4d`) completed successfully:
+Previous release CI result: **PASS** — workflow `46436566353` (commit `45e0d4d`) completed successfully:
 
 - Python 3.10, apt FFmpeg, dependencies, syntax check: PASS
 - Full unittest suite on Ubuntu: PASS
@@ -73,7 +73,27 @@ The first CI run (`46435739247`) failed only because `test_ffmpeg_path_env_overr
 - `ffmpeg -version` and `ffprobe -version` inside container: PASS
 - Container cleanup: PASS
 
-Docker CI is therefore marked **PASS** based on the actual workflow run, not a local assumption. The only annotation is a non-blocking deprecation notice for `actions/checkout@v4` / `actions/setup-python@v5` running under Node 24.
+That result applies to the previous release commit. The new yt-dlp/Deno/Docker changes on `fix/videolab-render-reliability` have **not been pushed**, so their CI result is **NOT TESTED** yet. The only annotation in the previous run was a non-blocking deprecation notice for `actions/checkout@v4` / `actions/setup-python@v5` under Node 24.
+
+## Expanded suite (Prompt 4)
+
+- `python -m compileall -q app.py config.py backend tests` → exit 0.
+- `python -m unittest tests.test_videolab` → **Ran 62 tests — OK (skipped=2)**.
+  - Executed/passed: **60**. Failed: **0**. Skipped: **2**.
+  - Skipped: local Node.js syntax check (Node unavailable locally; CI runners have it) and optional real YouTube integration (requires `VIDEOLAB_YOUTUBE_INTEGRATION=1` + `VIDEOLAB_TEST_VIDEO_URL`).
+- New coverage: all 11 pages, frontend API wiring/no placeholder links, converter/compressor/cutter/subtitle/text edge cases, subtitle hardsub audio preservation, task completion progress, API invalid JSON/upload/path traversal, downloader error categories/runtime guards/mocks/temp cleanup.
+- One real code issue found and fixed: `js_runtime` friendly error did not mention `yt-dlp[default]`; the test now passes with the corrected message.
+
+## Deployment limits (Prompt 5)
+
+| Check | Result |
+|---|---|
+| Compileall after deployment changes | PASS |
+| Full unittest | **Ran 62 tests — OK (skipped=2)** |
+| Task queue cap | PASS — 1 pending task limit rejects extra submit with `TaskQueueFull` |
+| Disk guard in converter API | PASS — mocked low disk returns HTTP 507 |
+| Storage config | PASS — defaults to `local`, reads no secret fields |
+| Docker build / Render live | **NOT TESTED locally** — Docker unavailable; CI updated with verified Deno install and branch triggers |
 
 ## Not tested
 
@@ -81,3 +101,16 @@ Docker CI is therefore marked **PASS** based on the actual workflow run, not a l
 - Long video / high concurrency stress.
 - Persistent or object storage integration.
 - Live Render deployment and HTTPS URL.
+
+## yt-dlp / Deno environment checks (this branch)
+
+| Check | Result |
+|---|---|
+| `compileall -q app.py config.py backend tests` | PASS |
+| Local unittest suite | **Ran 35 tests — OK** (includes YouTube friendly-error and runtime-guard test) |
+| `yt-dlp --version` (local venv) | `2026.10.21` — older than the new required stable baseline |
+| `yt-dlp-ejs` (local venv) | Not installed — expected; local Python is 3.10 and requirements now need 3.11+ |
+| `pip install --dry-run --ignore-requires-python -r requirements.txt` | Resolved cleanly: `yt-dlp 2026.11.23`, `yt-dlp-ejs 0.8.0` |
+| `js_runtimes` API format | Verified as `{'deno': {}, 'node': {}}` with installed yt-dlp |
+| `deno` on local Windows | Not installed — Downloader now shows an actionable warning for YouTube |
+| Docker build / Deno in container | **NOT TESTED locally** (Docker unavailable); CI updated to verify `deno --version`, `yt-dlp --version`, and `yt-dlp-ejs` import in container |

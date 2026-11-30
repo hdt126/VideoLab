@@ -30,7 +30,8 @@ Important container settings:
 
 - Python 3.10 slim image.
 - `ffmpeg` and `ffprobe` installed via apt.
-- Gunicorn `gthread`, **1 worker**, 8 threads.
+- Gunicorn `gthread`, **1 worker**, 8 threads; native NumPy/OpenCV threads are capped to 1 via `OMP/OPENBLAS/MKL/NUMEXPR_NUM_THREADS`.
+- `VIDEOLAB_MAX_WORKERS=1` limits concurrent video jobs; `VIDEOLAB_MAX_PENDING_TASKS=10` rejects extra queued work with HTTP 429.
 - Binds `0.0.0.0:${PORT:-10000}`.
 - Health check: `/health`.
 - No virtual environment, videos, FFmpeg Windows binaries or local reports are copied into the image (`.dockerignore`).
@@ -60,7 +61,11 @@ Render's default filesystem is ephemeral. `uploads/`, `outputs/`, `temp/` and `l
 
 ### Background tasks
 
-Tasks are in-memory and do not survive a restart. Simultaneous jobs are limited by `max_workers` (default 2) and resource mode. Long jobs should be split into smaller inputs.
+Tasks are in-memory and do not survive a restart. Simultaneous jobs are limited by `max_workers` and the pending-task cap; long jobs should be split into smaller inputs. Disk space is checked before upload and before every processing task (`HTTP 507` when low).
+
+### Optional object-storage adapter
+
+`backend/storage.py` exposes `storage_config()` for a future adapter. Only non-secret variables are read: `VIDEOLAB_STORAGE_BACKEND`, `VIDEOLAB_STORAGE_BUCKET`, `VIDEOLAB_STORAGE_ENDPOINT`, `VIDEOLAB_STORAGE_PREFIX`. No credentials are read or stored by VideoLab, and no external service is contacted. The current implementation remains local filesystem only.
 
 ## 4. Security checklist before going public
 

@@ -2,9 +2,9 @@ name: VideoLab CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/videolab-render-reliability]
   pull_request:
-    branches: [main]
+    branches: [main, fix/videolab-render-reliability]
 
 jobs:
   test:
@@ -15,10 +15,10 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.10
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
       - name: Install FFmpeg and FFprobe
         run: |
@@ -27,10 +27,28 @@ jobs:
           ffmpeg -version
           ffprobe -version
 
+      - name: Install Deno runtime (verified)
+        env:
+          DENO_VERSION: "2.9.8"
+          DENO_SHA256: "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609"
+        run: |
+          curl -fsSL "https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip" -o /tmp/deno.zip
+          echo "${DENO_SHA256}  /tmp/deno.zip" | sha256sum -c -
+          unzip -q -o /tmp/deno.zip -d /tmp/deno-dist
+          sudo install -m 0755 /tmp/deno-dist/deno-x86_64-unknown-linux-gnu/deno /usr/local/bin/deno
+          rm -rf /tmp/deno.zip /tmp/deno-dist
+          deno --version
+
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip check
+
+      - name: Check yt-dlp environment
+        run: |
+          yt-dlp --version
+          python -c "import importlib.util; assert importlib.util.find_spec('yt_dlp_ejs') is not None, 'yt-dlp-ejs missing'"
 
       - name: Check Python syntax
         run: |
@@ -69,10 +87,13 @@ jobs:
           docker logs videolab-ci || true
           exit 1
 
-      - name: Verify FFmpeg in container
+      - name: Verify media tools in container
         run: |
           docker exec videolab-ci ffmpeg -version
           docker exec videolab-ci ffprobe -version
+          docker exec videolab-ci deno --version
+          docker exec videolab-ci yt-dlp --version
+          docker exec videolab-ci python -c "import importlib.util; assert importlib.util.find_spec('yt_dlp_ejs') is not None, 'yt-dlp-ejs missing'"
 
       - name: Cleanup
         if: always()
