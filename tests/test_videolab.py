@@ -781,6 +781,15 @@ class TestApiRobustness(unittest.TestCase):
 
 
 class TestDownloaderErrors(unittest.TestCase):
+    def test_runtime_version_parser_accepts_prefixed_versions(self):
+        self.assertEqual(
+            downloader._version_tuple("deno 2.9.8 (stable, release, x86_64-unknown-linux-gnu)"),
+            (2, 9, 8),
+        )
+        self.assertEqual(downloader._version_tuple("v22.15.0"), (22, 15, 0))
+        self.assertEqual(downloader._version_tuple("node.js v24.1.2"), (24, 1, 2))
+        self.assertEqual(downloader._version_tuple("version unavailable"), ())
+
     def test_friendly_errors_for_runtime_ejs_timeout_and_403(self):
         cases = {
             "JavaScript runtime unavailable": ("Deno", "yt-dlp"),

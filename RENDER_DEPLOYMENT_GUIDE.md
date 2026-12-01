@@ -35,7 +35,7 @@ Set these in the Render Dashboard. **Do not paste them into source code or chat.
 | `VIDEOLAB_CLOUD` | `1` — shows the ephemeral-storage warning |
 | `VIDEOLAB_MAX_WORKERS` | `1` — one video task at a time |
 | `VIDEOLAB_MAX_UPLOAD_MB` | `100` — hard upload cap on Free |
-| `VIDEOLAB_MAX_PENDING_TASKS` | `10` — reject extra queued jobs with HTTP 429 |
+| `VIDEOLAB_MAX_PENDING_TASKS` | `10` — cap the combined queued/running task count; reject extra submissions with HTTP 429 |
 | `VIDEOLAB_DEBUG` | `0` |
 | `VIDEOLAB_HOST` | `0.0.0.0` |
 | `VIDEOLAB_NO_BROWSER` | `1` |

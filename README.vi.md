@@ -337,14 +337,13 @@ Trong **Settings**:
 
 Có thể cấu hình thêm: CRF mặc định, preset, bitrate audio, giới hạn upload (MB), thời gian dọn temp, cổng server.
 
-## Tính năng mới
+## Ghi chú về các tính năng
 
-- **Downloader**: Best / 4K / 2K / 1080p / 720p / 480p / 360p / Balanced / Small / Custom. Các mức phân giải không có trong nguồn sẽ bị vô hiệu hóa. Chọn container MP4/MKV/WebM/MP3/M4A/WAV; remux stream copy khi có thể, chuyển mã chỉ khi cần và đã kiểm tra encoder.
-- **Converter**: preset Original / High / Balanced / Small / Web / Mobile, ghi đè bằng resolution/FPS/CRF/bitrate.
-- **Compressor**: chọn H.264 hoặc H.265, CRF hoặc bitrate, so sánh trước/sau.
-- **Video Information**: tạo thumbnail từ khung hình đầu bằng FFmpeg.
-- **Task History** (`/tasks`): lịch sử mọi tác vụ, cập nhật tự động.
-- FFmpeg capabilities (encoder/decoder/filter) được kiểm tra và hiển thị trong Settings.
+- **Downloader**: hiện chỉ xuất MP4 (video) hoặc MP3 (âm thanh); danh sách độ phân giải được lấy từ nguồn. Không có lựa chọn MKV/WebM/M4A/WAV trong Downloader.
+- **Converter**: chuyển đổi giữa MP4/MKV/MOV/AVI/WebM và điều chỉnh độ phân giải, FPS, CRF/bitrate theo các tùy chọn đang có trong giao diện.
+- **Compressor**: nén video theo các mức chất lượng và tùy chọn codec mà FFmpeg trên máy hỗ trợ.
+- **Task History**: theo dõi trạng thái, tiến trình và hủy tác vụ; trên Render, tối đa 10 tác vụ ở trạng thái chờ hoặc đang chạy được tính gộp.
+- **YouTube**: cần yt-dlp stable cài qua `yt-dlp[default]` (có `yt-dlp-ejs`) cùng Deno >=2.3 hoặc Node >=22. Nếu thiếu runtime, Downloader sẽ báo hướng dẫn; các công cụ xử lý file vẫn có thể sử dụng.
 
 ## Bảo mật
 
@@ -362,7 +361,7 @@ Có thể cấu hình thêm: CRF mặc định, preset, bitrate audio, giới h�
 | **Local** (`start.bat` trên Windows) | Trên máy của bạn | `uploads/`, `outputs/`, `temp/` trong dự án |
 | **Cloud** (Docker/Render) | Trên máy chủ hosting | Thư mục cục bộ của container |
 
-Khi dùng Render, video bạn upload **được gửi lên máy chủ để xử lý**, không còn là “chạy hoàn toàn trên máy bạn”. Render Free dùng **filesystem tạm thời**: upload/output có thể mất khi restart hoặc redeploy. Không coi Render Free là lưu trữ vĩnh viễn. Các giới hạn thực tế trên Free: 1 worker, 1 tác vụ video đồng thời, upload tối đa 100 MB, tối đa 10 tác vụ chờ.
+Khi dùng Render, video bạn upload **được gửi lên máy chủ để xử lý**, không còn là “chạy hoàn toàn trên máy bạn”. Render Free dùng **filesystem tạm thời**: upload/output có thể mất khi restart hoặc redeploy. Không coi Render Free là lưu trữ vĩnh viễn. Các giới hạn thực tế trên Free: 1 worker, 1 tác vụ video đồng thời, upload tối đa 100 MB, tối đa 10 tác vụ chờ hoặc đang chạy (tính gộp).
 
 YouTube Downloader cần **yt-dlp stable** (cài qua `yt-dlp[default]` để có `yt-dlp-ejs`) và **JavaScript runtime** (Deno >=2.3 khuyến nghị; Node >=22 cũng dùng được). Thiếu các thành phần này vẫn không làm crash ứng dụng, nhưng Downloader sẽ hiển thị cảnh báo rõ ràng.
 

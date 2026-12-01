@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import ipaddress
+import re
 import shutil
 import socket
 import subprocess
@@ -58,18 +59,18 @@ def _require_ytdlp():
 
 
 def _version_tuple(text: str) -> tuple[int, ...]:
-    parts = []
-    for chunk in str(text or "").strip().split("."):
-        digits = ""
-        for char in chunk:
-            if char.isdigit():
-                digits += char
-            else:
-                break
-        if not digits:
-            break
-        parts.append(int(digits))
-    return tuple(parts)
+    """Extract a semantic version from Deno/Node version output.
+
+    Deno prefixes versions with "deno " and Node commonly prefixes them with
+    "v"; accepting those prefixes is important for the runtime readiness check.
+    """
+    match = re.search(r"(?<!\d)(\d+(?:\.\d+){1,3})(?!\d)", str(text or ""))
+    if not match:
+        return ()
+    try:
+        return tuple(int(part) for part in match.group(1).split("."))
+    except ValueError:
+        return ()
 
 
 def _runtime_version(binary: str) -> tuple[int, ...]:
