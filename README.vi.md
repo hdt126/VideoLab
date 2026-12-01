@@ -1,6 +1,6 @@
 # VideoLab 0.1
 
-Bộ công cụ xử lý video chạy **hoàn toàn cục bộ** trên Windows, giao diện web hiện đại, xử lý nền có tiến trình và hủy tác vụ. VideoLab dùng **Python + Flask + FFmpeg/FFprobe + OpenCV + yt-dlp**, không gửi video lên cloud.
+Bộ công cụ xử lý video với giao diện web hiện đại, xử lý nền có tiến trình và hủy tác vụ. VideoLab dùng **Python + Flask + FFmpeg/FFprobe + OpenCV + yt-dlp**. Ở chế độ **local**, video được xử lý trên máy bạn; khi triển khai thành **web service** (Docker/Render), video bạn upload được gửi lên máy chủ hosting để xử lý.
 
 > Chỉ sử dụng VideoLab với nội dung bạn sở hữu hoặc có quyền xử lý. VideoLab không vượt qua DRM và không tải nội dung trả phí trái phép.
 
@@ -11,7 +11,7 @@ Bộ công cụ xử lý video chạy **hoàn toàn cục bộ** trên Windows, 
 | Công cụ | Chức năng |
 | --- | --- |
 | **Dashboard** | Tổng quan tác vụ, trạng thái FFmpeg/OpenCV, dung lượng ổ đĩa, đầu ra gần đây |
-| **Video Downloader** | Phân tích URL bằng yt-dlp, chọn định dạng/độ phân giải, tải video hoặc chỉ audio |
+| **Video Downloader** | Phân tích URL bằng yt-dlp, chỉ xuất **MP4** (video) hoặc **MP3** (audio), chọn mức chất lượng có sẵn |
 | **Video Converter** | Chuyển MP4/MKV/MOV/AVI/WebM, đổi độ phân giải, FPS, bitrate, CRF, preset; chuyển hàng loạt tối đa 20 tệp |
 | **Video Compressor** | Nén theo 4 mức CRF, tùy chỉnh CRF, hạ độ phân giải, so sánh dung lượng trước/sau |
 | **Video Cutter** | Chọn mốc bằng timeline/ô thời gian, cắt chính xác (mã hóa lại) hoặc nhanh (stream copy), giữ âm thanh |
@@ -19,7 +19,7 @@ Bộ công cụ xử lý video chạy **hoàn toàn cục bộ** trên Windows, 
 | **Text Remover** | Chọn nhiều vùng chữ/logo/watermark, xem trước từng khung hình, xóa bằng Telea/Navier-Stokes, giữ âm thanh |
 | **Subtitle Extractor** | Trích track phụ đề sang SRT/ASS/VTT; nhiều track được đóng gói ZIP |
 | **Video Information** | Đọc container, codec, độ phân giải, FPS, bitrate, track audio/subtitle, rotation, chapter bằng FFprobe |
-| **Settings** | Kiểm tra FFmpeg/FFprobe/OpenCV/yt-dlp, số worker, CRF/preset/audio mặc định, dọn temp, mở thư mục, đổi cổng |
+| **Settings** | Kiểm tra FFmpeg/FFprobe/OpenCV/yt-dlp, resource mode, số worker, CRF/preset/audio mặc định, dọn temp, mở thư mục |
 
 ### Điểm nổi bật
 
@@ -35,17 +35,17 @@ Bộ công cụ xử lý video chạy **hoàn toàn cục bộ** trên Windows, 
 ## Yêu cầu
 
 - Windows 10/11 (64-bit)
-- Python **3.10+**
+- Python **3.11+** (yt-dlp stable 2026.11.23 không hỗ trợ 3.10)
 - FFmpeg + FFprobe có `libx264`, `libvpx-vp9`, `libopus`, `aac`, `libmp3lame`
 - Khoảng 1–2 GB dung lượng trống cho FFmpeg và video tạm
 
 VideoLab đã được kiểm thử với:
 
-- Python 3.10.9
+- Python 3.11+ (yt-dlp stable 2026.11.23 không hỗ trợ 3.10)
 - Flask 3.1.3
 - OpenCV 5.1.0
 - NumPy 2.2.6
-- yt-dlp 2026.10.21
+- yt-dlp stable 2026.11.23 (cài qua `yt-dlp[default]`) + Deno >=2.3 cho YouTube
 - FFmpeg 9.1 essentials (gyan.dev)
 
 ---
@@ -163,12 +163,12 @@ Chọn mức nén (CRF 23/27/31/34) hoặc bật CRF tùy chỉnh, có thể h�
 4. Bấm **Xem trước khung hình** để so sánh trước/sau.
 5. Chọn khoảng thời gian (hoặc toàn bộ video) rồi bấm **Xóa chữ & xuất video**.
 
-VideoLab xử lý từng khung hình bằng inpainting, không phủ hình chữ nhật đen. Optical Flow giúp mask bám theo chuyển động và giảm nhấp nháy. Âm thanh gốc được giữ lại (AAC 192 kbps).
+VideoLab xử lý từng khung hình bằng inpainting, không phủ hình chữ nhật đen. Optical Flow giúp mask bám theo chuyển động và giảm nhấp nháy. Âm thanh gốc được giữ lại (AAC 192 kbps). Đây là **phục hồi ước lượng**: nền phức tạp, chuyển động nhanh hoặc vùng chọn quá rộng có thể để lại vết mờ; không cam kết xóa hoàn hảo. Không dùng mô hình AI lớn.
 
 ### Subtitle Remover
 
 - **Track phụ đề:** chọn track cần xóa, remux sang MKV/MP4, không mã hóa lại video.
-- **Phụ đề gắn cứng:** chọn vùng chứa phụ đề, chọn khoảng thời gian, dùng inpainting tương tự Text Remover.
+- **Phụ đề gắn cứng:** chọn vùng chứa phụ đề, chọn khoảng thời gian, dùng inpainting tương tự Text Remover. Có preview trước khi xuất và giữ âm thanh; chất lượng phụ thuộc vào nền phía sau chữ, không đảm bảo hoàn hảo. Phụ đề dạng hình ảnh (PGS/DVD) chỉ có thể xóa, không OCR sang văn bản.
 
 ### Subtitle Extractor
 
@@ -183,7 +183,7 @@ Tải video lên để xem toàn bộ thông số kỹ thuật. Nút **Sao chép
 - Kiểm tra phiên bản FFmpeg/FFprobe/OpenCV/yt-dlp.
 - Đổi số worker, CRF/preset/audio mặc định, giờ dọn temp.
 - Mở nhanh thư mục uploads/outputs/temp.
-- Đổi cổng (cần khởi động lại).
+- Cổng máy chủ được đặt qua biến môi trường (`PORT` trên Render, `VIDEOLAB_PORT` khi chạy local).
 
 ---
 
@@ -260,7 +260,7 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 | Triệu chứng | Cách khắc phục |
 | --- | --- |
 | “Không tìm thấy FFmpeg” | Đặt `ffmpeg.exe`/`ffprobe.exe` vào `tools\ffmpeg\bin`, hoặc cấu hình **Settings → Thư mục FFmpeg**, hoặc thêm FFmpeg vào PATH |
-| `start.bat` báo thiếu Python | Cài Python 3.10+ và tick “Add python.exe to PATH” |
+| `start.bat` báo thiếu Python | Cài Python 3.11+ và tick “Add python.exe to PATH” |
 | Cài pip thất bại | Kiểm tra mạng, chạy `.venv\Scripts\python.exe -m pip install -r requirements.txt` |
 | Video không phát trong trình duyệt | Trình duyệt không hỗ trợ codec (ví dụ MKV/AVI); tải file về hoặc chuyển sang MP4 |
 | Upload lỗi 413 | Video vượt 12 GB; tăng `MAX_CONTENT_LENGTH` trong `config.py` nếu máy đủ tài nguyên |
@@ -355,16 +355,27 @@ Có thể cấu hình thêm: CRF mặc định, preset, bitrate audio, giới h�
 - Security headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CSP cơ bản, `Cache-Control: no-store` cho API.
 - Lỗi 500 không trả stack trace khi `VIDEOLAB_DEBUG` không bật; traceback chỉ ghi vào log.
 
+## Chế độ local và cloud
+
+| Chế độ | Video được xử lý ở đâu | File lưu ở đâu |
+|---|---|---|
+| **Local** (`start.bat` trên Windows) | Trên máy của bạn | `uploads/`, `outputs/`, `temp/` trong dự án |
+| **Cloud** (Docker/Render) | Trên máy chủ hosting | Thư mục cục bộ của container |
+
+Khi dùng Render, video bạn upload **được gửi lên máy chủ để xử lý**, không còn là “chạy hoàn toàn trên máy bạn”. Render Free dùng **filesystem tạm thời**: upload/output có thể mất khi restart hoặc redeploy. Không coi Render Free là lưu trữ vĩnh viễn. Các giới hạn thực tế trên Free: 1 worker, 1 tác vụ video đồng thời, upload tối đa 100 MB, tối đa 10 tác vụ chờ.
+
+YouTube Downloader cần **yt-dlp stable** (cài qua `yt-dlp[default]` để có `yt-dlp-ejs`) và **JavaScript runtime** (Deno >=2.3 khuyến nghị; Node >=22 cũng dùng được). Thiếu các thành phần này vẫn không làm crash ứng dụng, nhưng Downloader sẽ hiển thị cảnh báo rõ ràng.
+
 ## Triển khai production (Linux / Render)
 
 FFmpeg **không phải thư viện Python** và không nằm trong `requirements.txt`. Trong container/Dockerfile, FFmpeg được cài qua apt. Có sẵn:
 
-- `Dockerfile`: Python 3.10-slim + FFmpeg + Gunicorn, healthcheck `/health`.
+- `Dockerfile`: Python 3.11-slim + FFmpeg + Deno 2.9.8 (verify SHA256) + Gunicorn, healthcheck `/health`.
 - `render.yaml`: cấu hình Render với health check và env vars.
 
 ```bash
 docker build -t videolab .
-docker run -p 5000:5000 -e VIDEOLAB_SECRET_KEY=... videolab
+docker run -p 10000:10000 -e VIDEOLAB_SECRET_KEY=... -e VIDEOLAB_ADMIN_USERNAME=admin -e VIDEOLAB_ADMIN_PASSWORD=... videolab
 ```
 
 Lưu ý: storage mặc định là đĩa cục bộ (`uploads/`, `outputs/`, `temp/`). Với dịch vụ hosting miễn phí, hãy dùng storage adapter/object storage riêng nếu cần lâu dài; VideoLab không tự xóa output của người dùng.

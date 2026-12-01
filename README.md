@@ -28,7 +28,7 @@ Screenshots are not included in this repository yet.
 
 ## Technology stack
 
-- Python 3.10+ (tested with 3.10.9)
+- Python 3.11+ (yt-dlp stable 2026.11.23 requires 3.11+)
 - Flask 3.x + Waitress
 - FFmpeg / FFprobe 9.1 Essentials
 - OpenCV (`opencv-python-headless`) + NumPy
@@ -40,7 +40,7 @@ Screenshots are not included in this repository yet.
 ## Requirements
 
 - Windows 10 64-bit for the desktop scripts.
-- Python 3.10 or newer.
+- Python 3.11 or newer.
 - FFmpeg and FFprobe executables (with `libx264`, `aac`, `libmp3lame`, `libvpx-vp9`, `libopus`).
 - Roughly 1–2 GB free disk space for temporary video files.
 
@@ -50,7 +50,9 @@ Python packages are listed in `requirements.txt`. FFmpeg is a standalone executa
 
 ## 1. Install Python
 
-Install Python 3.10+ from <https://www.python.org/downloads/windows/> and select **Add Python to PATH** during setup. If Python is already available through Thonny, no reinstall is needed — the setup script can use it.
+Install Python 3.11+ from <https://www.python.org/downloads/windows/> and select **Add Python to PATH** during setup. If you have an older Python (e.g. 3.10), upgrade it: current yt-dlp stable no longer supports it.
+
+For YouTube downloads, install a JavaScript runtime — **Deno >=2.3** is recommended (<https://deno.com>); Node >=22 also works. On Windows without a supported runtime, the Downloader shows a clear warning but the rest of VideoLab keeps working.
 
 ## 2. Install FFmpeg
 
@@ -130,6 +132,7 @@ See `.env.example`. Main variables:
 | `VIDEOLAB_CLOUD` | `1` marks a hosted deployment and shows the ephemeral-storage warning |
 | `VIDEOLAB_MAX_WORKERS` | Cloud hard cap for concurrent video tasks (Render Free: `1`) |
 | `VIDEOLAB_MAX_UPLOAD_MB` | Cloud hard cap for uploads (Render Free: `100`) |
+| `VIDEOLAB_MAX_PENDING_TASKS` | Max queued/running tasks (Render Free: `10`; extra jobs get HTTP 429) |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Executable path or containing directory |
 | `VIDEOLAB_ALLOW_LOCALHOST` | Set to `1` only for local tests; disabled by default to prevent SSRF |
 | `VIDEOLAB_DEBUG` | Set to `1` to expose raw API errors; logs always go to `logs/videolab.log` |
@@ -205,7 +208,7 @@ Web authentication is enabled by default (`VIDEOLAB_AUTH=1`). Set the admin cred
 
 The suite creates small synthetic videos with FFmpeg and does not use personal media.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same suite on Python 3.10 + FFmpeg, then builds the Docker image, starts the container, checks `/health`, and verifies `ffmpeg`/`ffprobe` inside the container. CI uses only dummy non-secret values.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same suite on Python 3.11 + FFmpeg, checks `yt-dlp` and `yt-dlp-ejs`, then builds the Docker image, starts the container, checks `/health`, and verifies `ffmpeg`, `ffprobe`, `deno`, `yt-dlp` and `yt-dlp-ejs` inside the container. CI uses only dummy non-secret values.
 
 ---
 

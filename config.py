@@ -187,6 +187,8 @@ def cleanup_temp(hours: int | None = None) -> int:
     cutoff = time.time() - hours * 3600
     removed = 0
     for entry in TEMP_DIR.iterdir():
+        if entry.name == ".gitkeep":
+            continue
         try:
             if entry.stat().st_mtime < cutoff:
                 if entry.is_dir():
@@ -250,10 +252,13 @@ def resource_limits() -> dict:
     if worker_cap:
         workers = min(workers, worker_cap)
         threads = threads or 1
+    workers = max(1, min(8, workers))
+    pending_cap = _env_int("VIDEOLAB_MAX_PENDING_TASKS")
     return {
         "mode": mode,
         "cpu_threads": threads,
-        "max_workers": max(1, min(8, workers)),
+        "max_workers": workers,
+        "max_pending_tasks": pending_cap or max(5, workers * 10),
         "max_upload_bytes": max_upload_bytes(),
         "log_retention_hours": int(settings.get("log_retention_hours") or 168),
         "cloud": is_cloud(),

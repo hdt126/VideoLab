@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import config
-from backend import compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
+from backend import compressor, converter, cutter, downloader, ffmpeg_manager, storage as storage_module, subtitle_extractor, subtitle_remover, text_remover, video_info
 from backend import ffmpeg_utils as ff
 from backend.task_manager import Task, TaskCancelled, manager
 
@@ -458,6 +458,44 @@ class TestReleaseFeatures(unittest.TestCase):
                 else:
                     os.environ[key] = value
 
+    def test_downloader_error_classification(self):
+        cases = {
+            "ERROR: Failed to extract any player response": "player_response",
+            "JavaScript runtime unavailable": "js_runtime",
+            "yt-dlp-ejs challenge solver unavailable": "ejs",
+            "HTTP Error 403": "forbidden",
+            "HTTP Error 404: File not found": "not_found",
+            "Read timed out": "timeout",
+            "Video unavailable": "unavailable",
+            "Unsupported URL": "unsupported",
+            "Requested format not available": "format",
+        }
+        for message, category in cases.items():
+            self.assertEqual(downloader.classify_error(message), category, message)
+            text = downloader.friendly_error(message)
+            self.assertLessEqual(len(text), 220)
+            self.assertNotIn("Failed to extract", text)
+
+    def test_url_with_credentials_rejected(self):
+        with self.assertRaises(ValueError):
+            downloader.validate_url("http://user:pass@example.com/video.mp4")
+
+    def test_youtube_friendly_error_and_runtime_guard(self):
+        from unittest import mock
+        import importlib.util
+
+        message = downloader._friendly_error("ERROR: Failed to extract any player response")
+        self.assertIn("yt-dlp", message)
+        self.assertIn("Deno", message)
+
+        with mock.patch.object(downloader, "js_runtime_status", return_value={"available": False, "runtime": None, "version": None}), \
+             mock.patch.object(importlib.util, "find_spec", return_value=None):
+            with self.assertRaises(RuntimeError) as ctx:
+                downloader._require_youtube_runtime("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            self.assertIn("Deno", str(ctx.exception))
+            # Non-YouTube sources must remain usable without a JS runtime.
+            downloader._require_youtube_runtime("http://example.com/video.mp4")
+
     def test_new_settings_fields(self):
         import app as flask_app
         client = flask_app.app.test_client()
@@ -598,6 +636,266 @@ class TestWebSecurity(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 302)
             self.assertTrue(response.headers["Location"].endswith(expected), target)
+
+
+class TestPagesAndFrontend(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import app as flask_app
+        cls.client = flask_app.app.test_client()
+
+    def test_all_pages_render(self):
+        pages = {
+            "/": "Dashboard",
+            "/downloader": "Video Downloader",
+            "/converter": "Video Converter",
+            "/compressor": "Video Compressor",
+            "/cutter": "Video Cutter",
+            "/subtitle-remover": "Subtitle Remover",
+            "/text-remover": "Text Remover",
+            "/subtitle-extractor": "Subtitle Extractor",
+            "/video-info": "Video Information",
+            "/tasks": "Task History",
+            "/settings": "Settings",
+        }
+        for path, title in pages.items():
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            self.assertIn(title, response.get_data(as_text=True))
+
+    def test_downloader_page_only_exposes_two_outputs(self):
+        html = self.client.get("/downloader").get_data(as_text=True)
+        self.assertIn('data-output="mp4"', html)
+        self.assertIn('data-output="mp3"', html)
+        for forbidden in ("MKV", "WebM", "MOV", "AVI", "M4A", "WAV", "FLAC", "AAC", "Opus"):
+            self.assertNotIn(forbidden, html)
+
+    def test_frontend_js_syntax(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is not installed locally; CI runners provide it")
+        for js in (ROOT / "static" / "js").glob("*.js"):
+            proc = subprocess.run([node, "--check", str(js)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, f"{js.name}: {proc.stderr[-400:]}")
+
+    def test_frontend_wires_real_apis(self):
+        expected = {
+            "downloader.js": "/api/downloader/download",
+            "converter.js": "/api/converter/convert",
+            "compressor.js": "/api/compressor/compress",
+            "cutter.js": "/api/cutter/cut",
+            "text_remover.js": "/api/text-remover/process",
+            "subtitle_extractor.js": "/api/subtitle-extractor/extract",
+            "settings.js": "/api/settings",
+            "task_history.js": "/api/tasks",
+        }
+        base = ROOT / "static" / "js"
+        for name, endpoint in expected.items():
+            self.assertIn(endpoint, (base / name).read_text(encoding="utf-8"), name)
+
+    def test_no_placeholder_links_in_templates(self):
+        for html in (ROOT / "templates").glob("*.html"):
+            self.assertNotIn('href="#"', html.read_text(encoding="utf-8"), html.name)
+
+
+class TestToolEdgeCases(unittest.TestCase):
+    def test_converter_rejects_bad_input(self):
+        with self.assertRaises(ValueError):
+            converter.convert(make_task("converter"), str(SOURCE), fmt="mpeg5")
+        with self.assertRaises(FileNotFoundError):
+            converter.convert(make_task("converter"), str(WORK / "missing.mp4"))
+
+    def test_compressor_invalid_quality_and_no_audio(self):
+        with self.assertRaises(ValueError):
+            compressor.compress(make_task("compressor"), str(SOURCE), quality="unknown")
+        result = compressor.compress(make_task("compressor"), str(NOAUDIO_SOURCE), quality="light")
+        output = config.OUTPUT_DIR / result["outputs"][0]["name"]
+        info = video_info.analyze(output)
+        self.assertFalse(info["has_audio"])
+        self.assertTrue(info["has_video"])
+
+    def test_cutter_copy_mode(self):
+        result = cutter.cut(make_task("cutter"), str(SOURCE), 0, 1, "copy", "mp4")
+        output = config.OUTPUT_DIR / result["outputs"][0]["name"]
+        info = video_info.analyze(output)
+        self.assertTrue(info["has_video"])
+        self.assertEqual(result["mode"], "copy")
+
+    def test_subtitle_remover_rejects_file_without_subtitles(self):
+        with self.assertRaises(ValueError):
+            subtitle_remover.remove_tracks(make_task("subtitle_remover"), str(SOURCE), [0])
+
+    def test_subtitle_extractor_rejects_bad_format(self):
+        with self.assertRaises(ValueError):
+            subtitle_extractor.extract(make_task("subtitle_extractor"), str(SUBBED), [0], "txt")
+
+    def test_subtitle_hardsub_removal_keeps_audio(self):
+        result = subtitle_remover.remove_hardsub(
+            make_task("subtitle_remover"), str(SOURCE),
+            [{"x": 0.03, "y": 0.06, "w": 0.34, "h": 0.2}],
+            start=0, end=0.5, normalized=True, temporal=False,
+        )
+        output = config.OUTPUT_DIR / result["outputs"][0]["name"]
+        info = video_info.analyze(output)
+        self.assertTrue(info["has_audio"])
+        self.assertAlmostEqual(info["duration"], 6.0, delta=0.6)
+
+    def test_video_info_handles_missing_tracks(self):
+        info = video_info.analyze(NOAUDIO_SOURCE)
+        self.assertFalse(info["has_audio"])
+        self.assertEqual(info["subtitles"], [])
+
+    def test_task_completes_with_full_progress(self):
+        task = manager.submit("test", "quick", lambda t: {"message": "done"})
+        deadline = time.time() + 5
+        while task.status in ("queued", "running") and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(task.status, "completed")
+        self.assertEqual(task.progress, 100.0)
+
+
+class TestApiRobustness(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import app as flask_app
+        cls.client = flask_app.app.test_client()
+
+    def test_invalid_json_returns_400(self):
+        response = self.client.post(
+            "/api/converter/convert", data="not-json", content_type="application/json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.get_json())
+
+    def test_invalid_upload_rejected(self):
+        response = self.client.post(
+            "/api/upload",
+            data={"files": (io.BytesIO(b"plain text"), "bad.txt")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_output_path_traversal_rejected(self):
+        response = self.client.get("/api/files/output/..%2Fconfig.py")
+        self.assertIn(response.status_code, (400, 404))
+
+
+class TestDownloaderErrors(unittest.TestCase):
+    def test_friendly_errors_for_runtime_ejs_timeout_and_403(self):
+        cases = {
+            "JavaScript runtime unavailable": ("Deno", "yt-dlp"),
+            "yt-dlp-ejs challenge solver unavailable": ("yt-dlp-ejs",),
+            "Read timed out": ("thời gian",),
+            "HTTP Error 403": ("403",),
+        }
+        for message, needles in cases.items():
+            text = downloader.friendly_error(message)
+            for needle in needles:
+                self.assertIn(needle, text, message)
+
+    def test_invalid_url_schemes(self):
+        for url in ("ftp://example.com/a.mp4", "file:///etc/passwd", "not-a-url"):
+            with self.assertRaises(ValueError, msg=url):
+                downloader.validate_url(url)
+
+    def test_missing_ffmpeg_is_friendly(self):
+        from unittest import mock
+
+        with mock.patch.object(
+            downloader.ffmpeg_manager, "require_ffmpeg",
+            side_effect=ffmpeg_manager.FFmpegNotAvailable("Không tìm thấy FFmpeg"),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                downloader.download(make_task("downloader"), "http://example.com/video.mp4", "mp4")
+            self.assertIn("FFmpeg", str(ctx.exception))
+
+    def test_ffmpeg_read_failure_is_detected(self):
+        from unittest import mock
+
+        fake = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="bad video")
+        with mock.patch.object(downloader.ff, "run_command", return_value=fake):
+            with self.assertRaises(RuntimeError):
+                downloader._verify_readable(SOURCE)
+
+    def test_failed_download_cleans_temp_dir(self):
+        os.environ["VIDEOLAB_ALLOW_LOCALHOST"] = "1"
+        task = Task(id=uuid.uuid4().hex[:12], kind="downloader", label="missing")
+        try:
+            with self.assertRaises(RuntimeError):
+                downloader.download(task, "http://127.0.0.1:9/missing.mp4", "mp4")
+        finally:
+            os.environ.pop("VIDEOLAB_ALLOW_LOCALHOST", None)
+        self.assertFalse((config.TEMP_DIR / f"dl_{task.id}").exists())
+
+    @unittest.skipUnless(
+        os.environ.get("VIDEOLAB_YOUTUBE_INTEGRATION") == "1",
+        "Optional: set VIDEOLAB_YOUTUBE_INTEGRATION=1 and VIDEOLAB_TEST_VIDEO_URL",
+    )
+    def test_optional_public_youtube_download(self):
+        url = os.environ.get("VIDEOLAB_TEST_VIDEO_URL")
+        self.assertTrue(url, "VIDEOLAB_TEST_VIDEO_URL is required for integration test")
+        result = downloader.download(
+            Task(id=uuid.uuid4().hex[:12], kind="downloader", label="yt"), url, "mp4"
+        )
+        output = config.OUTPUT_DIR / result["outputs"][0]["name"]
+        self.assertTrue(output.exists())
+        self.assertTrue(video_info.analyze(output)["has_audio"])
+
+
+class TestDeploymentLimits(unittest.TestCase):
+    def test_storage_config_is_non_secret_and_defaults_local(self):
+        old = os.environ.get("VIDEOLAB_STORAGE_BACKEND")
+        try:
+            os.environ.pop("VIDEOLAB_STORAGE_BACKEND", None)
+            cfg = storage_module.storage_config()
+            self.assertEqual(cfg["backend"], "local")
+            self.assertNotIn("secret", cfg)
+            self.assertNotIn("password", cfg)
+        finally:
+            if old is not None:
+                os.environ["VIDEOLAB_STORAGE_BACKEND"] = old
+
+    def test_task_queue_limit_rejects_extra_work(self):
+        from backend.task_manager import TaskManager, TaskQueueFull
+
+        manager_local = TaskManager(max_workers=1, max_pending=1)
+        release = threading.Event()
+
+        def slow(task):
+            release.wait(5)
+            return {"message": "done"}
+
+        first = manager_local.submit("test", "blocker", slow)
+        deadline = time.time() + 5
+        while first.status == "queued" and time.time() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(first.status, "running")
+        with self.assertRaises(TaskQueueFull):
+            manager_local.submit("test", "extra", lambda t: {"message": "extra"})
+        release.set()
+        done = time.time() + 5
+        while first.status == "running" and time.time() < done:
+            time.sleep(0.02)
+        self.assertEqual(first.status, "completed")
+        manager_local.shutdown()
+
+    def test_cleanup_temp_preserves_gitkeep(self):
+        placeholder = config.TEMP_DIR / ".gitkeep"
+        placeholder.touch()
+        os.utime(placeholder, (0, 0))
+        config.cleanup_temp(1)
+        self.assertTrue(placeholder.exists())
+
+    def test_converter_disk_guard_returns_507(self):
+        from unittest import mock
+        import app as flask_app
+
+        with mock.patch.object(flask_app.storage, "is_low", return_value=True):
+            response = flask_app.app.test_client().post("/api/converter/convert", json={
+                "tokens": ["aaaaaaaaaaaa.mp4"], "format": "mp4",
+            })
+        self.assertEqual(response.status_code, 507)
+        self.assertIn("đĩa", response.get_json()["error"].lower())
 
 
 if __name__ == "__main__":

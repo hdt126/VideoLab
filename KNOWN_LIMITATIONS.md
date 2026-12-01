@@ -14,8 +14,9 @@
 7. **In-process rate limiting.** The limiter is per worker; it is adequate only while running one Gunicorn worker.
 8. **Secure cookies require HTTPS.** `VIDEOLAB_COOKIE_SECURE=1` is set for Render; local desktop mode sets it to `0` so HTTP works.
 9. **No third-party penetration test** was performed. Gitleaks was not installed; a manual secret scan was used.
-10. **Cloud caps are hard limits.** `VIDEOLAB_MAX_WORKERS=1` and `VIDEOLAB_MAX_UPLOAD_MB=100` cannot be raised through Settings on Render Free. This is intentional but limits large files.
+10. **Cloud caps are hard limits.** `VIDEOLAB_MAX_WORKERS=1`, `VIDEOLAB_MAX_UPLOAD_MB=100` and `VIDEOLAB_MAX_PENDING_TASKS=10` cannot be raised through Settings on Render Free. Extra queued jobs receive HTTP 429. Native NumPy/OpenCV threads are capped to 1 in the image. This is intentional but limits large/concurrent files.
 11. **Login redirects are internal-only.** External `next` URLs are rejected; this may surprise users who bookmark deep links with external hosts.
+12. **YouTube was not tested against a real public video.** The environment now installs yt-dlp stable `2026.11.23` with `yt-dlp[default]` and Deno `2.9.8`, but external playback was not exercised. YouTube may still block datacenter IPs or require cookies/PO tokens; a clear error is shown instead of a crash.
 12. **Logout requires POST + CSRF.** A plain GET to `/logout` returns 405 by design.
 
 ## FFmpeg / processing

@@ -25,7 +25,7 @@ import config
 from backend import auth, compressor, converter, cutter, downloader, ffmpeg_manager, subtitle_extractor, subtitle_remover, text_remover, video_info
 from backend import ffmpeg_utils as ff
 from backend.storage import storage
-from backend.task_manager import Task, manager
+from backend.task_manager import Task, TaskQueueFull, manager
 
 try:
     import cv2
@@ -469,7 +469,8 @@ def api_downloader_analyze():
     except ValueError as exc:
         raise ApiError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        raise ApiError(str(exc) or "Không phân tích được URL") from exc
+        app.logger.warning("Downloader analyze failed: %s", downloader.classify_error(str(exc)))
+        raise ApiError(downloader.friendly_error(str(exc))) from exc
     return jsonify(info)
 
 
@@ -506,6 +507,8 @@ def api_converter_convert():
         raise ApiError("Chưa chọn video để chuyển đổi")
     if len(tokens) > 20:
         raise ApiError("Tối đa 20 video mỗi lần chuyển đổi hàng loạt")
+    if storage.is_low():
+        raise ApiError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi chuyển đổi.", 507)
     fmt = str(data.get("format") or "mp4").lower().lstrip(".")
     if fmt not in converter.FORMATS:
         raise ApiError("Định dạng đầu ra không hợp lệ")
@@ -547,6 +550,8 @@ def api_compressor_compress():
         raise ApiError("Chưa chọn video để nén")
     if len(tokens) > 20:
         raise ApiError("Tối đa 20 video mỗi lần nén hàng loạt")
+    if storage.is_low():
+        raise ApiError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi nén.", 507)
     quality = str(data.get("quality") or "balanced").lower()
     if quality not in compressor.QUALITY_LEVELS:
         raise ApiError("Mức nén không hợp lệ")
@@ -895,6 +900,11 @@ def api_cleanup():
 @app.errorhandler(ApiError)
 def handle_api_error(exc: ApiError):
     return jsonify({"error": exc.message}), exc.status
+
+
+@app.errorhandler(TaskQueueFull)
+def handle_task_queue_full(exc: TaskQueueFull):
+    return jsonify({"error": str(exc)}), 429
 
 
 @app.errorhandler(413)

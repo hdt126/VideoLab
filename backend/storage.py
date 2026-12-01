@@ -2,11 +2,15 @@
 
 The adapter keeps media paths out of the source tree and provides a single
 place to swap in object storage later without changing feature modules.
+
+Object storage is OPTIONAL and is only described by non-secret environment
+variables here. No external service is contacted or registered by VideoLab.
 """
 from __future__ import annotations
 
+import os
+import re
 import shutil
-import time
 from pathlib import Path
 
 import config
@@ -43,7 +47,25 @@ class LocalStorage:
         return config.cleanup_temp(hours)
 
     def safe_name(self, name: str) -> str:
-        return config.safe_filename(name) if hasattr(config, "safe_filename") else Path(name).name
+        cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(name or ""))
+        cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+        return cleaned or "file"
 
 
 storage = LocalStorage()
+
+
+def storage_config() -> dict:
+    """Non-secret configuration for a future object-storage adapter.
+
+    Credentials are intentionally NOT read or stored here. If a cloud provider
+    is added later, its secrets must come from the hosting platform's secret
+    store, never from the repository.
+    """
+    return {
+        "backend": (os.environ.get("VIDEOLAB_STORAGE_BACKEND") or "local").strip().lower(),
+        "bucket": (os.environ.get("VIDEOLAB_STORAGE_BUCKET") or "").strip(),
+        "endpoint": (os.environ.get("VIDEOLAB_STORAGE_ENDPOINT") or "").strip(),
+        "prefix": (os.environ.get("VIDEOLAB_STORAGE_PREFIX") or "videolab").strip() or "videolab",
+        "configured": bool(os.environ.get("VIDEOLAB_STORAGE_BACKEND")),
+    }
