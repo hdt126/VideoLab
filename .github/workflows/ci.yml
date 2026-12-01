@@ -2,7 +2,7 @@ name: VideoLab CI
 
 on:
   push:
-    branches: [main, fix/videolab-render-reliability]
+    branches: [main, fix/videolab-render-reliability, fix/videolab-runtime-detection]
   pull_request:
     branches: [main, fix/videolab-render-reliability]
 
