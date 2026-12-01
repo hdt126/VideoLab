@@ -2,7 +2,7 @@ name: VideoLab CI
 
 on:
   push:
-    branches: [main, fix/videolab-render-reliability]
+    branches: [main, fix/videolab-render-reliability, fix/videolab-runtime-detection]
   pull_request:
     branches: [main, fix/videolab-render-reliability]
 
@@ -49,6 +49,7 @@ jobs:
         run: |
           yt-dlp --version
           python -c "import importlib.util; assert importlib.util.find_spec('yt_dlp_ejs') is not None, 'yt-dlp-ejs missing'"
+          python -c "from backend.downloader import js_runtime_status; s=js_runtime_status(); print(s); assert s['available'], 'No supported JavaScript runtime detected'"
 
       - name: Check Python syntax
         run: |

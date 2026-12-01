@@ -28,10 +28,10 @@ Open `http://localhost:10000` and sign in with the admin credentials.
 
 Important container settings:
 
-- Python 3.10 slim image.
+- Python 3.11 slim image (yt-dlp stable requires Python 3.11+).
 - `ffmpeg` and `ffprobe` installed via apt.
 - Gunicorn `gthread`, **1 worker**, 8 threads; native NumPy/OpenCV threads are capped to 1 via `OMP/OPENBLAS/MKL/NUMEXPR_NUM_THREADS`.
-- `VIDEOLAB_MAX_WORKERS=1` limits concurrent video jobs; `VIDEOLAB_MAX_PENDING_TASKS=10` rejects extra queued work with HTTP 429.
+- `VIDEOLAB_MAX_WORKERS=1` limits concurrent video jobs; `VIDEOLAB_MAX_PENDING_TASKS=10` caps the combined number of queued and running tasks; additional submissions receive HTTP 429.
 - Binds `0.0.0.0:${PORT:-10000}`.
 - Health check: `/health`.
 - No virtual environment, videos, FFmpeg Windows binaries or local reports are copied into the image (`.dockerignore`).
