@@ -31,6 +31,7 @@ Added: `RELEASE_AUDIT_REPORT.md`.
 - Error classification could match “requested format” as “video unavailable”; reordered patterns.
 - Local documentation still described VideoLab as local-only; updated for hosted mode.
 - CI found the Deno zip extracts the binary at archive root (`deno`), not in a nested platform folder. Fixed both `Dockerfile` and CI install paths; checksum verification remains unchanged.
+- `cleanup_temp()` deleted the tracked `temp/.gitkeep` placeholder during startup cleanup. It now skips `.gitkeep`; regression test added.
 
 ## 4. Test results
 

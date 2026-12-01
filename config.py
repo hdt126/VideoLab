@@ -187,6 +187,8 @@ def cleanup_temp(hours: int | None = None) -> int:
     cutoff = time.time() - hours * 3600
     removed = 0
     for entry in TEMP_DIR.iterdir():
+        if entry.name == ".gitkeep":
+            continue
         try:
             if entry.stat().st_mtime < cutoff:
                 if entry.is_dir():

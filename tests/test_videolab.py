@@ -879,6 +879,13 @@ class TestDeploymentLimits(unittest.TestCase):
         self.assertEqual(first.status, "completed")
         manager_local.shutdown()
 
+    def test_cleanup_temp_preserves_gitkeep(self):
+        placeholder = config.TEMP_DIR / ".gitkeep"
+        placeholder.touch()
+        os.utime(placeholder, (0, 0))
+        config.cleanup_temp(1)
+        self.assertTrue(placeholder.exists())
+
     def test_converter_disk_guard_returns_507(self):
         from unittest import mock
         import app as flask_app

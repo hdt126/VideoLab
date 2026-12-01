@@ -78,8 +78,8 @@ That result applies to the previous release commit. The new yt-dlp/Deno/Docker c
 ## Expanded suite (Prompt 4)
 
 - `python -m compileall -q app.py config.py backend tests` → exit 0.
-- `python -m unittest tests.test_videolab` → **Ran 62 tests — OK (skipped=2)**.
-  - Executed/passed: **60**. Failed: **0**. Skipped: **2**.
+- `python -m unittest tests.test_videolab` → **Ran 63 tests — OK (skipped=2)**.
+  - Executed/passed: **61**. Failed: **0**. Skipped: **2**.
   - Skipped: local Node.js syntax check (Node unavailable locally; CI runners have it) and optional real YouTube integration (requires `VIDEOLAB_YOUTUBE_INTEGRATION=1` + `VIDEOLAB_TEST_VIDEO_URL`).
 - New coverage: all 11 pages, frontend API wiring/no placeholder links, converter/compressor/cutter/subtitle/text edge cases, subtitle hardsub audio preservation, task completion progress, API invalid JSON/upload/path traversal, downloader error categories/runtime guards/mocks/temp cleanup.
 - One real code issue found and fixed: `js_runtime` friendly error did not mention `yt-dlp[default]`; the test now passes with the corrected message.
