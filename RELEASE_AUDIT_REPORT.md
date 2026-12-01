@@ -30,6 +30,7 @@ Added: `RELEASE_AUDIT_REPORT.md`.
 - Friendly JS-runtime error did not mention `yt-dlp[default]`; corrected.
 - Error classification could match “requested format” as “video unavailable”; reordered patterns.
 - Local documentation still described VideoLab as local-only; updated for hosted mode.
+- CI found the Deno zip extracts the binary at archive root (`deno`), not in a nested platform folder. Fixed both `Dockerfile` and CI install paths; checksum verification remains unchanged.
 
 ## 4. Test results
 

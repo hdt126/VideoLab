@@ -37,7 +37,7 @@ RUN apt-get update \
 RUN python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip', '/tmp/deno.zip')" \
  && echo "${DENO_SHA256}  /tmp/deno.zip" | sha256sum -c - \
  && python -c "import zipfile; zipfile.ZipFile('/tmp/deno.zip').extractall('/tmp/deno')" \
- && install -m 0755 /tmp/deno/deno-x86_64-unknown-linux-gnu/deno /usr/local/bin/deno \
+ && install -m 0755 /tmp/deno/deno /usr/local/bin/deno \
  && rm -rf /tmp/deno /tmp/deno.zip \
  && deno --version
 
