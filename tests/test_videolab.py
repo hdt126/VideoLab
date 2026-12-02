@@ -1054,6 +1054,10 @@ class TestDownloaderErrors(unittest.TestCase):
                      return_value=types.SimpleNamespace(YoutubeDL=FakeYDL),
                  ):
                 result = downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+                # The runtime is available here, so the cooldown must apply.
+                with self.assertRaises(downloader.ProbeBusy) as ctx:
+                    downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            self.assertGreaterEqual(ctx.exception.retry_after, 1)
             self.assertFalse(result["ok"])
             self.assertEqual(result["category"], "bot")
             self.assertFalse(result["ip_blocked"])
@@ -1064,11 +1068,38 @@ class TestDownloaderErrors(unittest.TestCase):
             # paths or cookie values are ever returned.
             self.assertNotIn("/etc/secrets", payload)
             self.assertNotIn("SESSIONVALUE", payload)
-            with self.assertRaises(downloader.ProbeBusy) as ctx:
-                downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
-            self.assertGreaterEqual(ctx.exception.retry_after, 1)
         finally:
             downloader.reset_probe()
+
+    def test_deep_probe_rejects_non_youtube_urls(self):
+        from unittest import mock
+
+        with mock.patch.object(downloader, "validate_url", side_effect=lambda u: u):
+            with self.assertRaises(ValueError) as ctx:
+                downloader.probe_youtube("https://example.com/watch?v=1")
+        self.assertIn("YouTube", str(ctx.exception))
+
+    def test_probe_cooldown_not_armed_when_runtime_is_missing(self):
+        from unittest import mock
+
+        downloader.reset_probe()
+        downloader._LAST_ERROR.clear()
+        try:
+            with mock.patch.object(downloader, "validate_url", side_effect=lambda u: u), \
+                 mock.patch.object(
+                     downloader, "_require_youtube_runtime",
+                     side_effect=RuntimeError("Thiếu JavaScript runtime cho YouTube."),
+                 ):
+                first = downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+                second = downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            # No network request happened, so the retry must not be "busy".
+            self.assertFalse(first["ok"])
+            self.assertFalse(second["ok"])
+            self.assertEqual(second["category"], "js_runtime")
+            self.assertEqual(downloader._PROBE_STATE, {})
+        finally:
+            downloader.reset_probe()
+            downloader._LAST_ERROR.clear()
 
     def test_probe_endpoint_returns_probe_and_maps_busy_to_429(self):
         import app as flask_app

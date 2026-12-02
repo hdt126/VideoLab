@@ -112,7 +112,9 @@ evidence path inside the app itself.
 - Adds **Chẩn đoán sâu** (`POST /api/downloader/diagnostics/probe`): one
   verbose yt-dlp probe with a 30 s cooldown. It returns only filtered,
   sanitized debug lines about player responses, playability status, JS
-  challenge/EJS and Deno, never cookies or tokens.
+  challenge/EJS and Deno, never cookies or tokens. The probe only accepts
+  YouTube URLs, arms the cooldown only when a request will really be sent,
+  and refreshes **Lỗi gần nhất** after a failed run.
 - The `player_response` message now states that a ready runtime points to a
   server-IP refusal instead of instructing users to reinstall packages.
 - Node shows **Không bắt buộc** when Deno is the working runtime, instead of
@@ -123,7 +125,7 @@ evidence path inside the app itself.
 | Check | Result |
 |---|---|
 | `compileall` (app, config, backend, tests) | PASS |
-| Full unittest suite | 77 tests — OK (2 skipped locally) |
+| Full unittest suite | 79 tests - OK (2 skipped locally) |
 | `pip check` | PASS |
 | Local `/health` | exactly `{"ok":true}` |
 | `GET /api/downloader/diagnostics` | PASS — safe metadata only |

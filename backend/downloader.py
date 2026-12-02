@@ -1058,13 +1058,8 @@ def probe_youtube(url: str | None = None) -> dict:
     same worker.
     """
     target = validate_url(str(url or PROBE_URL))
-    now = time.monotonic()
-    with _PROBE_LOCK:
-        last = _PROBE_STATE.get("last", 0.0)
-        remaining = _PROBE_COOLDOWN - (now - last)
-        if last and remaining > 0:
-            raise ProbeBusy(int(remaining) + 1)
-        _PROBE_STATE["last"] = now
+    if not _is_youtube_url(target):
+        raise ValueError("Chẩn đoán sâu chỉ hỗ trợ URL YouTube.")
 
     started = time.monotonic()
     capture = _ProbeLogger()
@@ -1074,11 +1069,24 @@ def probe_youtube(url: str | None = None) -> dict:
         _require_youtube_runtime(target)
         ytdlp = _require_ytdlp()
         opts = _base_opts()
-        opts.update({"skip_download": True, "verbose": True, "logger": capture})
-        with ytdlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(target, download=False)
-    except Exception as exc:  # noqa: BLE001 - the probe reports, never raises
+    except Exception as exc:  # noqa: BLE001 - reported as probe output, not raised
         error = exc
+    else:
+        # Arm the cooldown only when a real network request is about to run, so
+        # a missing runtime does not block an immediate retry.
+        now = time.monotonic()
+        with _PROBE_LOCK:
+            last = _PROBE_STATE.get("last", 0.0)
+            remaining = _PROBE_COOLDOWN - (now - last)
+            if last and remaining > 0:
+                raise ProbeBusy(int(remaining) + 1)
+            _PROBE_STATE["last"] = now
+        try:
+            opts.update({"skip_download": True, "verbose": True, "logger": capture})
+            with ytdlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(target, download=False)
+        except Exception as exc:  # noqa: BLE001 - the probe reports, never raises
+            error = exc
 
     context = capture.context()
     if error is None and not info:

@@ -65,6 +65,7 @@
   function renderLastError(last) {
     if (!last) return `<p class="hint">Chưa ghi nhận lỗi nào trong phiên này.</p>`;
     const when = last.at ? new Date(last.at).toLocaleString("vi-VN") : "—";
+    const ops = { analyze: "phân tích", extract: "phân tích", download: "tải xuống", probe: "chẩn đoán sâu" };
     const context = last.context
       ? `<div class="mono" style="font-size:10px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-top:6px">${escapeHtml(last.context)}</div>`
       : "";
@@ -72,7 +73,7 @@
         <div class="k">Lỗi gần nhất</div>
         <div class="v" style="display:flex;align-items:center;gap:8px;justify-content:space-between">
           <span>${escapeHtml(last.category || "unknown")}${last.http_status ? ` · HTTP ${last.http_status}` : ""}</span>
-          <span class="badge ${last.ip_blocked ? "warn" : "danger"}">${escapeHtml(last.operation || "lỗi")}</span>
+          <span class="badge ${last.ip_blocked ? "warn" : "danger"}">${escapeHtml(ops[last.operation] || last.operation || "lỗi")}</span>
         </div>
       </div>
       <p class="hint">${escapeHtml(when)} · ${escapeHtml(last.message || "")}</p>${context}`;
@@ -152,7 +153,11 @@
         ${lines
           ? `<details><summary class="hint">Chi tiết kỹ thuật (đã làm sạch cookie/token)</summary>${lines}</details>`
           : `<p class="hint">Không có dòng chẩn đoán nào được ghi.</p>`}`;
-      if (!probe.ok) VL.toast(probe.message || "YouTube từ chối yêu cầu", "error");
+      if (!probe.ok) {
+        VL.toast(probe.message || "YouTube từ chối yêu cầu", "error");
+        // Keep the "Lỗi gần nhất" block in sync with the probe just run.
+        loadDiagnostics();
+      }
     } catch (error) {
       box.innerHTML = `<p class="hint">Không chạy được chẩn đoán sâu: ${escapeHtml(error.message)}</p>`;
     } finally {

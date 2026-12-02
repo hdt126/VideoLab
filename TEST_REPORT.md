@@ -138,9 +138,9 @@ Deno `2.9.8` executing, `yt-dlp-ejs 0.8.0`, but a real analyze still returned
 
 | Check | Result |
 |---|---|
-| Full unittest suite | **Ran 77 tests — OK (skipped=2)** |
-| New tests | PASS — last-error recording/sanitizing, cache-independent `last_error`, probe debug filtering, probe cooldown → HTTP 429, probe endpoint payload |
-| `POST /api/downloader/diagnostics/probe` | PASS — returns `ok/category/lines/elapsed_ms`, sanitized; busy requests return 429 |
+| Full unittest suite | **Ran 79 tests - OK (skipped=2)** |
+| New tests | PASS — last-error recording/sanitizing, cache-independent `last_error`, probe debug filtering, probe cooldown → HTTP 429, probe endpoint payload, non-YouTube probe rejected, missing runtime does not arm cooldown |
+| `POST /api/downloader/diagnostics/probe` | PASS — returns `ok/category/lines/elapsed_ms`, sanitized; busy requests return 429; a missing runtime returns `js_runtime` twice (cooldown not armed); non-YouTube URL returns 400 |
 | Node badge | PASS — shows **Không bắt buộc** when Deno is the working runtime (Node is a fallback only) |
 | `settings.js` syntax (Deno `check`) | PASS |
 | `player_response` message length | 196 chars (limit 220 in tests); no longer blames missing packages |
