@@ -49,6 +49,58 @@
     VL.renderStatus(status);
   }
 
+  function diagRow(label, value, ok) {
+    const badge = ok === undefined ? "" : `<span class="badge ${ok ? "success" : "danger"}">${ok ? "OK" : "Thiếu"}</span>`;
+    return `<div class="kv">
+      <div class="k">${escapeHtml(label)}</div>
+      <div class="v" style="display:flex;align-items:center;gap:8px;justify-content:space-between">${escapeHtml(value || "—")}${badge}</div>
+    </div>`;
+  }
+
+  function renderDiagnostics(diag) {
+    const runtime = diag.js_runtime?.available
+      ? `${diag.js_runtime.runtime} ${diag.js_runtime.version}`
+      : "Không có runtime đạt yêu cầu";
+    const cookies = diag.cookies?.configured
+      ? `${diag.cookies.source === "env" ? "Render Secret File" : "cookies.txt"} · ${diag.cookies.filename}`
+      : "Không dùng cookie";
+    const env = [
+      diag.environment?.cloud ? "Cloud" : "Local",
+      diag.environment?.render ? "Render" : null,
+      diag.environment?.commit ? diag.environment.commit.slice(0, 7) : null,
+    ].filter(Boolean).join(" · ");
+    const deno = diag.deno?.found
+      ? `${diag.deno.version || "không rõ phiên bản"}${diag.deno.executes ? "" : " · không chạy được"}`
+      : "Không tìm thấy";
+    const node = diag.node?.found
+      ? `${diag.node.version || "không rõ phiên bản"}${diag.node.executes ? "" : " · không chạy được"}`
+      : "Không tìm thấy";
+    const rows = [
+      diagRow("Sẵn sàng YouTube", diag.youtube_ready ? "Đủ điều kiện" : "Chưa đủ điều kiện", !!diag.youtube_ready),
+      diagRow("Python", diag.python, undefined),
+      diagRow("yt-dlp", diag.yt_dlp || "Chưa cài", !!diag.yt_dlp),
+      diagRow("yt-dlp-ejs", diag.yt_dlp_ejs || "Chưa cài", !!diag.yt_dlp_ejs),
+      diagRow("Deno", deno, !!diag.deno?.found && !!diag.deno?.meets_minimum && !!diag.deno?.executes),
+      diagRow("Node", node, !!diag.node?.found && !!diag.node?.meets_minimum && !!diag.node?.executes),
+      diagRow("Runtime đang dùng", runtime, !!diag.js_runtime?.available),
+      diagRow("Cookie", cookies, diag.cookies?.configured ? true : undefined),
+      diagRow("Môi trường", env, undefined),
+    ];
+    const warnings = (diag.warnings || []).map((text) => `<p class="hint">${escapeHtml(text)}</p>`).join("");
+    $("setYtDiag").innerHTML = rows.join("") + warnings + (warnings ? "" : `<p class="hint">Không có cảnh báo.</p>`);
+  }
+
+  async function loadDiagnostics(force = false) {
+    const box = $("setYtDiag");
+    if (force) box.innerHTML = `<p class="hint">Đang kiểm tra…</p>`;
+    try {
+      const data = await VL.api(`/api/downloader/diagnostics${force ? "?refresh=1" : ""}`);
+      renderDiagnostics(data.diagnostics);
+    } catch (error) {
+      box.innerHTML = `<p class="hint">Không kiểm tra được: ${escapeHtml(error.message)}</p>`;
+    }
+  }
+
   function fill(settings) {
     loadedSettings = settings;
     $("setWorkers").value = settings.max_workers;
@@ -139,9 +191,11 @@
   });
 
   $("setRefresh").addEventListener("click", () => load(true));
+  $("setYtDiagRefresh").addEventListener("click", () => loadDiagnostics(true));
   $("setSave").addEventListener("click", save);
   $("cleanTemp").addEventListener("click", () => cleanup("temp"));
   $("cleanUploads").addEventListener("click", () => cleanup("uploads"));
   $("cleanOutputs").addEventListener("click", () => cleanup("outputs"));
   load();
+  loadDiagnostics();
 })();

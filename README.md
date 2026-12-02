@@ -133,6 +133,7 @@ See `.env.example`. Main variables:
 | `VIDEOLAB_MAX_WORKERS` | Cloud hard cap for concurrent video tasks (Render Free: `1`) |
 | `VIDEOLAB_MAX_UPLOAD_MB` | Cloud hard cap for uploads (Render Free: `100`) |
 | `VIDEOLAB_MAX_PENDING_TASKS` | Max queued/running tasks (Render Free: `10`; extra jobs get HTTP 429) |
+| `VIDEOLAB_COOKIE_FILE` | Optional Netscape cookie file (for example a Render Secret File at `/etc/secrets/cookies.txt`). Contents are never logged or returned by the API |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | Executable path or containing directory |
 | `VIDEOLAB_ALLOW_LOCALHOST` | Set to `1` only for local tests; disabled by default to prevent SSRF |
 | `VIDEOLAB_DEBUG` | Set to `1` to expose raw API errors; logs always go to `logs/videolab.log` |
@@ -164,6 +165,7 @@ No analytics, telemetry, or third-party cloud storage is integrated by default. 
 | “FFmpeg not found” | Configure Settings or set `FFMPEG_PATH` / `FFPROBE_PATH` |
 | Download blocked as internal address | Do not use localhost/private URLs unless testing with `VIDEOLAB_ALLOW_LOCALHOST=1` |
 | Upload rejected | Reduce file size or raise the upload limit in Settings |
+| YouTube says “không trả player response” | Open **Settings → Chẩn đoán YouTube** (or `/api/downloader/diagnostics`). If `youtube_ready` is true but the failure repeats, the server IP is likely blocked by YouTube; this is a hosting/datacenter limitation, not a missing package. Try another network or a legitimate cookie file via `VIDEOLAB_COOKIE_FILE` |
 | A task failed with FFmpeg error | Open Task History; check free disk space and the log in `logs/` |
 | Text removal leaves artifacts | Use tighter regions, increase mask dilation, try Navier-Stokes and keep temporal smoothing enabled |
 
@@ -175,6 +177,7 @@ No analytics, telemetry, or third-party cloud storage is integrated by default. 
 - Bitmap subtitles (PGS/DVD) cannot be converted to SRT/ASS/VTT because OCR is not included.
 - Fast cut uses keyframes and is less precise than accurate cut.
 - Downloader supports public, permitted sources only; no DRM, paywall, live or private content.
+- YouTube may reject player responses from datacenter/cloud IPs even when yt-dlp, `yt-dlp-ejs` and Deno are installed. VideoLab reports this as an IP-block category and exposes safe diagnostics; it does not use proxies, IP rotation, CAPTCHA evasion or cookie logging.
 - AV1/H.265/VP9 encoding is slow on modest CPUs.
 - Web deployments use a single administrator account created from environment variables; there is no public registration or multi-tenancy.
 - ffmpeg build from gyan.dev Essentials is GPL; review license obligations before redistribution.

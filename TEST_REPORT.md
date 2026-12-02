@@ -114,3 +114,18 @@ That result applies to the previous release commit. The new yt-dlp/Deno/Docker c
 | `js_runtimes` API format | Verified as `{'deno': {}, 'node': {}}` with installed yt-dlp |
 | `deno` on local Windows | Not installed — Downloader now shows an actionable warning for YouTube |
 | Docker build / Deno in container | **NOT TESTED locally** (Docker unavailable); CI updated to verify `deno --version`, `yt-dlp --version`, and `yt-dlp-ejs` import in container |
+
+## YouTube diagnostics branch (`fix/videolab-youtube-diagnostics`)
+
+| Check | Result |
+|---|---|
+| `compileall -q app.py backend config.py tests` | PASS |
+| Full unittest suite | **Ran 72 tests — OK (skipped=2)** |
+| New diagnostics tests | PASS — IP-block context, structured `DownloadError`, cookie env precedence, sanitizer, diagnostics endpoint, safe logging |
+| `pip check` | PASS — no broken requirements |
+| Local `/health` | PASS — exactly `{"ok":true}` |
+| `GET /api/downloader/diagnostics` | PASS — reports Python/yt-dlp/EJS/Deno/Node, cookie presence, commit flag; no cookie contents |
+| Preview YouTube analyze (real public video) | PASS — title and heights returned with temp Deno `2.9.8` + `yt-dlp-ejs 0.8.0` |
+| Preview YouTube MP4 download (real public video) | PASS — 506,018-byte 144p MP4, h264 video probed |
+| Settings → Chẩn đoán YouTube | PASS — settings.js syntax checked with Deno; page renders diagnostics card |
+| Render YouTube result | **NOT VERIFIED** — no Render dashboard/logs/deployed commit available. The branch adds diagnostics and an honest `ip_blocked` category; it does not claim a Render fix without a live test |

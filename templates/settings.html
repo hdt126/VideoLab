@@ -171,6 +171,17 @@
     <section class="card">
       <div class="card-head">
         <div class="card-head-text">
+          <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Chẩn đoán YouTube</div>
+          <div class="card-sub">Kiểm tra Python, yt-dlp, yt-dlp-ejs, Deno/Node và cookie. Không hiển thị nội dung cookie hay token.</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="setYtDiagRefresh" type="button">Kiểm tra</button>
+      </div>
+      <div class="stack-sm" id="setYtDiag"><p class="hint">Chưa kiểm tra.</p></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-text">
           <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-hard-drive"></use></svg> Dung lượng &amp; dọn dẹp</div>
           <div class="card-sub">Upload/output không tự xóa. Trên Render Free, filesystem là tạm thời — file có thể mất khi restart hoặc redeploy.</div>
         </div>

@@ -266,6 +266,7 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 | Upload lỗi 413 | Video vượt 12 GB; tăng `MAX_CONTENT_LENGTH` trong `config.py` nếu máy đủ tài nguyên |
 | Tác vụ treo | Mở Activity panel, hủy tác vụ; kiểm tra ổ đĩa/temp và log console |
 | Downloader lỗi 403/bot | Cập nhật yt-dlp, thử lại sau, hoặc dùng `cookies.txt` hợp lệ |
+| YouTube báo “không trả player response” | Mở **Settings → Chẩn đoán YouTube** (hoặc `/api/downloader/diagnostics`). Nếu `youtube_ready` là true mà vẫn lỗi, IP máy chủ có thể bị YouTube chặn — đây là giới hạn hosting/datacenter, không phải thiếu package. Thử mạng khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE` |
 | Xóa chữ còn vết | Tăng “Giãn nở mask”, thử Navier-Stokes, chọn vùng sát chữ hơn, bật temporal consistency |
 
 ---
@@ -320,10 +321,11 @@ export FFPROBE_PATH=/usr/bin/ffprobe
 
 ## Biến môi trường
 
-Xem `.env.example`. Các biến chính: `VIDEOLAB_SECRET_KEY`, `VIDEOLAB_PORT`, `VIDEOLAB_HOST`, `VIDEOLAB_NO_BROWSER`, `FFMPEG_PATH`, `FFPROBE_PATH`, `VIDEOLAB_ALLOW_LOCALHOST`, `VIDEOLAB_DEBUG`.
+Xem `.env.example`. Các biến chính: `VIDEOLAB_SECRET_KEY`, `VIDEOLAB_PORT`, `VIDEOLAB_HOST`, `VIDEOLAB_NO_BROWSER`, `FFMPEG_PATH`, `FFPROBE_PATH`, `VIDEOLAB_ALLOW_LOCALHOST`, `VIDEOLAB_DEBUG`, `VIDEOLAB_COOKIE_FILE`.
 
 - `VIDEOLAB_ALLOW_LOCALHOST=1` **chỉ dùng cho test local**: mặc định Downloader chặn URL trỏ tới localhost/private network để tránh SSRF.
 - `VIDEOLAB_DEBUG=1` hiển thị chi tiết lỗi API; log luôn được ghi vào `logs/videolab.log` (xoay vòng 5 MB).
+- `VIDEOLAB_COOKIE_FILE` trỏ tới file cookie Netscape tùy chọn (ví dụ Render Secret File tại `/etc/secrets/cookies.txt`). Nội dung cookie không bao giờ được ghi log hoặc trả về qua API; `cookies.txt` trong thư mục dự án vẫn là fallback.
 
 ## Chế độ tài nguyên
 

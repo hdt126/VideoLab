@@ -8,12 +8,17 @@ from __future__ import annotations
 
 import importlib.util
 import ipaddress
+import logging
+import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
 import threading
 import time
+from datetime import datetime, timezone
+from importlib import metadata as importlib_metadata
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -46,6 +51,17 @@ _MIN_NODE = (22, 0, 0)
 _ANALYSIS_TTL = 300
 _ANALYSIS_CACHE: dict[str, tuple[float, dict]] = {}
 _ANALYSIS_LOCK = threading.Lock()
+_RUNTIME_CACHE_TTL = 60
+_RUNTIME_CACHE: dict[str, tuple[float, dict]] = {}
+_RUNTIME_CACHE_LOCK = threading.Lock()
+_HTTP_STATUS_RE = re.compile(r"\b(?:HTTP(?:\s+Error)?|status(?:\s+code)?)[\s:=]*([1-5]\d{2})\b", re.IGNORECASE)
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+_SECRET_RE = re.compile(
+    r"(?i)\b(cookie|set-cookie|authorization|proxy-authorization|cookiefile)\b\s*[:=]\s*\S+"
+)
+_BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
+
+logger = logging.getLogger(__name__)
 
 
 class DownloadCancelled(Exception):
@@ -97,6 +113,162 @@ def js_runtime_status() -> dict:
         if version >= _MIN_NODE:
             return {"available": True, "runtime": "node", "version": ".".join(map(str, version))}
     return {"available": False, "runtime": None, "version": None}
+
+
+def _package_version(name: str) -> str | None:
+    """Return an installed package version without importing the package."""
+    try:
+        return importlib_metadata.version(name)
+    except Exception:  # noqa: BLE001 - diagnostics must never break the app
+        return None
+
+
+def _runtime_executes(binary: str, runtime: str) -> bool:
+    """Verify the runtime can execute a trivial script, not just print a version."""
+    command = [binary, "eval", "console.log('ok')"] if runtime == "deno" else [binary, "-e", "console.log('ok')"]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and "ok" in (proc.stdout or "")
+
+
+def _runtime_info(runtime: str, minimum: tuple[int, ...]) -> dict:
+    binary = shutil.which(runtime)
+    if not binary:
+        return {"found": False, "path": None, "version": None, "meets_minimum": False, "executes": False}
+    version_tuple = _runtime_version(binary)
+    return {
+        "found": True,
+        "path": binary,
+        "version": ".".join(map(str, version_tuple)) if version_tuple else None,
+        "meets_minimum": version_tuple >= minimum,
+        "executes": _runtime_executes(binary, runtime),
+    }
+
+
+def cookie_file() -> Path | None:
+    """Optional Netscape cookie file, never logged or exposed by the API.
+
+    ``VIDEOLAB_COOKIE_FILE`` supports a Render Secret File (for example
+    ``/etc/secrets/cookies.txt``). The project-local ``cookies.txt`` remains a
+    backwards-compatible fallback. Missing files are ignored safely.
+    """
+    candidates: list[Path] = []
+    configured = (os.environ.get("VIDEOLAB_COOKIE_FILE") or "").strip()
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    candidates.append(config.BASE_DIR / "cookies.txt")
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def cookie_status() -> dict:
+    """Safe cookie metadata: configured/source/filename only, never contents."""
+    configured = (os.environ.get("VIDEOLAB_COOKIE_FILE") or "").strip()
+    env_path = Path(configured).expanduser() if configured else None
+    env_exists = False
+    if env_path is not None:
+        try:
+            env_exists = env_path.is_file() and env_path.stat().st_size > 0
+        except OSError:
+            env_exists = False
+    path = cookie_file()
+    if path is None:
+        return {
+            "configured": False,
+            "source": "env_missing" if configured else "none",
+            "filename": env_path.name if env_path else None,
+            "env_missing": bool(configured),
+        }
+    source = "env" if configured and path == env_path else "project"
+    return {
+        "configured": True,
+        "source": source,
+        "filename": path.name,
+        "env_missing": bool(configured and not env_exists),
+    }
+
+
+def _safe_commit() -> str | None:
+    """Expose only a plain git SHA from hosting environment variables."""
+    for key in ("RENDER_GIT_COMMIT", "GIT_COMMIT", "SOURCE_VERSION"):
+        value = (os.environ.get(key) or "").strip()
+        if re.fullmatch(r"[0-9a-fA-F]{7,40}", value):
+            return value.lower()
+    return None
+
+
+def _runtime_diagnostics_uncached() -> dict:
+    status = js_runtime_status()
+    ejs_available = importlib.util.find_spec("yt_dlp_ejs") is not None
+    deno = _runtime_info("deno", _MIN_DENO)
+    node = _runtime_info("node", _MIN_NODE)
+    cookies = cookie_status()
+    warnings: list[str] = []
+    if not status["available"]:
+        if deno["found"] and not deno["meets_minimum"]:
+            warnings.append("Deno was found but its version could not be verified or is below 2.3.0.")
+        elif deno["found"] and not deno["executes"]:
+            warnings.append("Deno was found but cannot execute JavaScript.")
+        elif not deno["found"] and not node["found"]:
+            warnings.append("No Deno or Node runtime was found on PATH.")
+    if not ejs_available:
+        warnings.append("yt-dlp-ejs is not installed; install yt-dlp[default].")
+    if cookies.get("env_missing"):
+        warnings.append("VIDEOLAB_COOKIE_FILE is set but no readable cookie file was found.")
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "python": platform.python_version(),
+        "yt_dlp": getattr(getattr(yt_dlp, "version", None), "__version__", None),
+        "yt_dlp_ejs": _package_version("yt-dlp-ejs"),
+        "deno": deno,
+        "node": node,
+        "js_runtime": status,
+        "ejs_available": ejs_available,
+        "youtube_ready": bool(status["available"] and ejs_available),
+        "cookies": cookies,
+        "extractor": {
+            "js_runtimes": ["deno", "node"],
+            "extractor_args": {},
+            "cookiefile": bool(cookies["configured"]),
+            "noplaylist": True,
+            "socket_timeout": 30,
+            "retries": 3,
+            "extractor_retries": 2,
+        },
+        "environment": {
+            "cloud": config.is_cloud(),
+            "render": bool(os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID")),
+            "commit": _safe_commit(),
+            "platform": platform.system(),
+            "machine": platform.machine(),
+        },
+        "warnings": warnings,
+    }
+
+
+def runtime_diagnostics(force: bool = False) -> dict:
+    """Return safe, structured runtime diagnostics (no cookies or secrets)."""
+    now = time.time()
+    with _RUNTIME_CACHE_LOCK:
+        cached = _RUNTIME_CACHE.get("all")
+        if cached and not force and now - cached[0] < _RUNTIME_CACHE_TTL:
+            return dict(cached[1])
+    data = _runtime_diagnostics_uncached()
+    with _RUNTIME_CACHE_LOCK:
+        _RUNTIME_CACHE["all"] = (now, dict(data))
+    return data
 
 
 def _is_youtube_url(url: str) -> bool:
@@ -192,16 +364,20 @@ def _base_opts() -> dict:
         # yt-dlp API expects a dict: runtime name -> runtime config.
         "js_runtimes": {"deno": {}, "node": {}},
     }
-    cookies = config.BASE_DIR / "cookies.txt"
-    if cookies.is_file():
+    cookies = cookie_file()
+    if cookies is not None:
         opts["cookiefile"] = str(cookies)
     return opts
 
 
 ERROR_MESSAGES = {
+    "ip_blocked": (
+        "YouTube từ chối phản hồi player từ IP của máy chủ (thường gặp trên cloud/hosting). "
+        "Đây là giới hạn phía YouTube, không phải lỗi cài đặt. Thử mạng khác hoặc cookie hợp lệ qua Render Secret File."
+    ),
     "player_response": (
         "YouTube không trả player response. Kiểm tra yt-dlp stable, Deno >=2.3 và "
-        '"yt-dlp[default]", rồi phân tích lại. Nếu bị chặn bot/hosting, dùng cookies.txt hợp lệ.'
+        '"yt-dlp[default]" rồi thử lại. Nếu vẫn lỗi, xem Chẩn đoán YouTube trong Settings.'
     ),
     "js_runtime": (
         'Thiếu JavaScript runtime cho YouTube. Cài "yt-dlp[default]" và Deno >=2.3 '
@@ -223,29 +399,56 @@ ERROR_MESSAGES = {
     "drm": "Nội dung được bảo vệ DRM. VideoLab không vượt qua DRM.",
     "unavailable": "Video không còn khả dụng hoặc đã bị gỡ.",
     "unsupported": "URL này không được hỗ trợ. Hãy dùng link công khai hợp lệ.",
+    "http_429": "Nguồn giới hạn tần suất (HTTP 429). Chờ vài phút rồi thử lại; tránh gửi quá nhiều yêu cầu.",
     "forbidden": "Nguồn từ chối truy cập (HTTP 403). Kiểm tra quyền truy cập hoặc thử lại sau.",
     "not_found": "Không tìm thấy nguồn hoặc file đã bị xóa. Kiểm tra lại URL rồi thử lại.",
+    "dns": "Không phân giải được tên miền của nguồn (DNS). Kiểm tra mạng/DNS của máy chủ rồi thử lại.",
+    "network": "Không kết nối được tới nguồn (mạng/firewall/egress). Kiểm tra kết nối của máy chủ rồi thử lại.",
     "format": "Định dạng đã chọn không còn khả dụng. Hãy phân tích lại video.",
     "timeout": "Kết nối tới nguồn bị quá thời gian. Kiểm tra mạng rồi thử lại.",
 }
 
 
+_IP_BLOCK_NEEDLES = (
+    "ip is likely being blocked",
+    "player responses are invalid",
+    "blocked by youtube",
+)
+_RUNTIME_CATEGORIES = {"js_runtime", "ejs", "player_response"}
+
+
+def _has_ip_block_hint(text: str) -> bool:
+    low = str(text or "").lower()
+    return any(needle in low for needle in _IP_BLOCK_NEEDLES)
+
+
 def classify_error(message: str) -> str:
     low = str(message or "").lower()
     checks = (
-        ("player_response", ("player response", "player_response")),
+        ("ip_blocked", _IP_BLOCK_NEEDLES),
+        ("player_response", ("failed to extract any player response", "player response", "player_response")),
         ("js_runtime", ("javascript runtime", "js runtime", "deno", "node.js")),
         ("ejs", ("yt-dlp-ejs", "challenge solver", "ejs")),
         ("ffmpeg", ("ffmpeg", "ffprobe")),
-        ("bot", ("sign in to confirm", "bot", "captcha")),
+        ("bot", ("sign in to confirm", "not a bot", "captcha")),
         ("private", ("private video",)),
         ("drm", ("drm", "protected content")),
         ("format", ("requested format", "no such format")),
         ("unavailable", ("video unavailable", "removed", "has been removed")),
         ("unsupported", ("unsupported url",)),
-        ("forbidden", ("http error 403", "403 forbidden", "access denied")),
-        ("not_found", ("http error 404", "file not found", "unable to download webpage")),
-        ("timeout", ("timed out", "timeout", "temporary failure")),
+        ("http_429", ("http error 429", "http 429", "too many requests", "rate limit")),
+        ("forbidden", ("http error 403", "403 forbidden", "access denied", "forbidden")),
+        ("dns", (
+            "temporary failure in name resolution", "name or service not known",
+            "getaddrinfo", "nodename nor servname", "no address associated with hostname",
+        )),
+        ("network", (
+            "connection refused", "connection reset", "network is unreachable", "no route to host",
+            "failed to establish a new connection", "certificate verify failed", "ssl:",
+            "unable to download webpage", "remote end closed connection",
+        )),
+        ("not_found", ("http error 404", "file not found")),
+        ("timeout", ("timed out", "timeout", "read timeout", "connect timeout")),
     )
     for category, needles in checks:
         if any(needle in low for needle in needles):
@@ -253,9 +456,119 @@ def classify_error(message: str) -> str:
     return "unknown"
 
 
-def friendly_error(message: str) -> str:
-    """Return a short, Vietnamese, non-technical message for the UI."""
+def _extract_http_status(message: str) -> int | None:
+    match = _HTTP_STATUS_RE.search(str(message or ""))
+    return int(match.group(1)) if match else None
+
+
+def classify_error_with_context(message: str, context: str = "") -> str:
+    """Classify a failure, using yt-dlp warnings to detect IP blocks.
+
+    yt-dlp raises the generic ``Failed to extract any player response`` error,
+    while the concrete reason (``All player responses are invalid. Your IP is
+    likely being blocked by Youtube``) is only emitted as a warning. Checking
+    that warning lets VideoLab explain the real cause instead of blaming a
+    missing dependency. Other categories keep using the raised message so a
+    stale warning cannot override an explicit error.
+    """
     category = classify_error(message)
+    if category != "ip_blocked" and _has_ip_block_hint(context):
+        return "ip_blocked"
+    return category
+
+
+def _sanitize_error(message: str) -> str:
+    """Return a short log-safe error string without cookies or URL queries."""
+    text = _ANSI_RE.sub("", str(message or ""))
+    text = _BEARER_RE.sub(r"\1 [redacted]", text)
+    text = _SECRET_RE.sub(r"\1=[redacted]", text)
+    text = re.sub(r"(https?://[^\s?#]+)\?[^\s]*", r"\1?[redacted]", text)
+    text = " ".join(text.split()).strip()
+    return text[:300]
+
+
+class _CaptureLogger:
+    """Collect yt-dlp messages for classification without leaking secrets."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def _add(self, message) -> None:
+        text = _sanitize_error(message)
+        if text and text not in self.lines:
+            self.lines.append(text)
+
+    def debug(self, message) -> None:
+        text = str(message or "")
+        if text.startswith("[debug] "):
+            return
+        self._add(text)
+
+    info = debug
+    warning = _add
+    error = _add
+
+    def context(self) -> str:
+        return " | ".join(self.lines[-15:])
+
+
+class DownloadError(RuntimeError):
+    """Failure carrying safe, structured diagnostics for logs and the API."""
+
+    def __init__(self, message: str, *, category: str = "unknown", http_status: int | None = None, context: str = ""):
+        super().__init__(message)
+        self.category = category
+        self.http_status = http_status
+        self.context = context
+
+    def diagnostics(self) -> dict:
+        return {
+            "category": self.category,
+            "http_status": self.http_status,
+            "ip_blocked": self.category == "ip_blocked",
+            "runtime_related": self.category in _RUNTIME_CATEGORIES,
+            "safe_context": _sanitize_error(self.context),
+        }
+
+
+def error_details(message: str, context: str = "") -> dict:
+    """Structured, non-secret diagnostics for logs and API responses."""
+    category = classify_error_with_context(message, context)
+    return {
+        "category": category,
+        "http_status": _extract_http_status(f"{message}\n{context}"),
+        "ip_blocked": category == "ip_blocked",
+        "runtime_related": category in _RUNTIME_CATEGORIES,
+        "safe_message": _sanitize_error(message),
+        "safe_context": _sanitize_error(context),
+    }
+
+
+def _log_failure(operation: str, exc: Exception, context: str = "") -> DownloadError:
+    """Log one sanitized failure line and return a classified DownloadError."""
+    details = error_details(str(exc), context)
+    logger.warning(
+        "Downloader %s failed [%s] http_status=%s ip_blocked=%s runtime_related=%s: %s",
+        operation,
+        details["category"],
+        details["http_status"],
+        details["ip_blocked"],
+        details["runtime_related"],
+        details["safe_message"],
+    )
+    if details["safe_context"]:
+        logger.warning("Downloader %s context: %s", operation, details["safe_context"])
+    return DownloadError(
+        friendly_error(str(exc), context=context),
+        category=details["category"],
+        http_status=details["http_status"],
+        context=context,
+    )
+
+
+def friendly_error(message: str, context: str = "") -> str:
+    """Return a short, Vietnamese, non-technical message for the UI."""
+    category = classify_error_with_context(message, context)
     if category in ERROR_MESSAGES:
         return ERROR_MESSAGES[category]
     text = " ".join(str(message or "").split()).strip()
@@ -275,11 +588,13 @@ def _extract_info(url: str) -> dict:
     ytdlp = _require_ytdlp()
     opts = _base_opts()
     opts["skip_download"] = True
+    capture = _CaptureLogger()
+    opts["logger"] = capture
     try:
         with ytdlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(_friendly_error(str(exc))) from exc
+        raise _log_failure("extract", exc, capture.context()) from exc
     if not info:
         raise RuntimeError("Không lấy được thông tin nguồn")
     if info.get("_has_drm"):
@@ -523,6 +838,8 @@ def download(
             "overwrites": True,
             "restrictfilenames": False,
         })
+        capture = _CaptureLogger()
+        opts["logger"] = capture
         task.update(2, "Đang kết nối tới nguồn…")
         ytdlp = _require_ytdlp()
         try:
@@ -533,7 +850,7 @@ def download(
         except Exception as exc:  # noqa: BLE001
             if task.cancelled:
                 raise TaskCancelled()
-            raise RuntimeError(_friendly_error(str(exc))) from exc
+            raise _log_failure("download", exc, capture.context()) from exc
 
         if task.cancelled:
             raise TaskCancelled()
