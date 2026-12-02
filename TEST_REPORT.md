@@ -126,5 +126,6 @@ That result applies to the previous release commit. The new yt-dlp/Deno/Docker c
 | Local `/health` | PASS — exactly `{"ok":true}` |
 | `GET /api/downloader/diagnostics` | PASS — reports Python/yt-dlp/EJS/Deno/Node, cookie presence, commit flag; no cookie contents |
 | Preview YouTube analyze (real public video) | PASS — title and heights returned with temp Deno `2.9.8` + `yt-dlp-ejs 0.8.0` |
+| Preview YouTube MP4 download (real public video) | PASS — 506,018-byte 144p MP4, h264 video probed |
 | Settings → Chẩn đoán YouTube | PASS — settings.js syntax checked with Deno; page renders diagnostics card |
 | Render YouTube result | **NOT VERIFIED** — no Render dashboard/logs/deployed commit available. The branch adds diagnostics and an honest `ip_blocked` category; it does not claim a Render fix without a live test |

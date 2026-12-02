@@ -96,6 +96,7 @@ Status date: 2026-12-02
 | Local `/health` | exactly `{"ok":true}` |
 | `GET /api/downloader/diagnostics` | PASS — safe metadata only |
 | Real YouTube analyze through new pipeline | PASS (Deno 2.9.8 + EJS 0.8.0) |
+| Real YouTube MP4 download through new pipeline | PASS — 506,018-byte 144p MP4, h264 probed |
 | `settings.js` syntax (Deno `new Function`) | PASS |
 | GitHub Actions CI | see PR #3 checks |
 | Render endpoint | **NOT VERIFIED** — no service URL, logs, or deployed SHA |
