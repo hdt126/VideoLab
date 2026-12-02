@@ -55,6 +55,9 @@ _RUNTIME_CACHE_TTL = 60
 _RUNTIME_CACHE: dict[str, tuple[float, dict]] = {}
 _RUNTIME_CACHE_LOCK = threading.Lock()
 _HTTP_STATUS_RE = re.compile(r"\b(?:HTTP(?:\s+Error)?|status(?:\s+code)?)[\s:=]*([1-5]\d{2})\b", re.IGNORECASE)
+_LAST_ERROR_TTL = 24 * 60 * 60
+_LAST_ERROR_LOCK = threading.Lock()
+_LAST_ERROR: dict[str, tuple[float, dict]] = {}
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _SECRET_RE = re.compile(
     r"(?i)\b(cookie|set-cookie|authorization|proxy-authorization|cookiefile)\b\s*[:=]\s*\S+"
@@ -255,6 +258,7 @@ def _runtime_diagnostics_uncached() -> dict:
             "machine": platform.machine(),
         },
         "warnings": warnings,
+        "last_error": last_error(),
     }
 
 
@@ -264,10 +268,13 @@ def runtime_diagnostics(force: bool = False) -> dict:
     with _RUNTIME_CACHE_LOCK:
         cached = _RUNTIME_CACHE.get("all")
         if cached and not force and now - cached[0] < _RUNTIME_CACHE_TTL:
-            return dict(cached[1])
-    data = _runtime_diagnostics_uncached()
-    with _RUNTIME_CACHE_LOCK:
-        _RUNTIME_CACHE["all"] = (now, dict(data))
+            data = dict(cached[1])
+        else:
+            data = _runtime_diagnostics_uncached()
+            _RUNTIME_CACHE["all"] = (now, dict(data))
+    # last_error is in-memory and cheap: always read it live so a fresh
+    # failure is visible immediately instead of waiting out the cache TTL.
+    data["last_error"] = last_error()
     return data
 
 
@@ -376,8 +383,8 @@ ERROR_MESSAGES = {
         "Đây là giới hạn phía YouTube, không phải lỗi cài đặt. Thử mạng khác hoặc cookie hợp lệ qua Render Secret File."
     ),
     "player_response": (
-        "YouTube không trả player response. Kiểm tra yt-dlp stable, Deno >=2.3 và "
-        '"yt-dlp[default]" rồi thử lại. Nếu vẫn lỗi, xem Chẩn đoán YouTube trong Settings.'
+        "YouTube không trả player response cho máy chủ này. Runtime (yt-dlp/Deno/EJS) đã sẵn sàng, "
+        "nên khả năng cao do YouTube chặn IP máy chủ hosting. Xem Lỗi gần nhất trong Chẩn đoán YouTube rồi thử lại."
     ),
     "js_runtime": (
         'Thiếu JavaScript runtime cho YouTube. Cài "yt-dlp[default]" và Deno >=2.3 '
@@ -544,8 +551,46 @@ def error_details(message: str, context: str = "") -> dict:
     }
 
 
+def record_last_error(operation: str, exc: Exception, context: str = "") -> dict:
+    """Remember the most recent extract/download failure (sanitized, in memory).
+
+    The entry is sanitized through ``_sanitize_error`` and holds no secrets, so
+    it can be surfaced on the diagnostics page safely. It helps read the real
+    cause on hosting terminals where shell log access is unavailable.
+    """
+    details = error_details(str(exc), context)
+    entry = {
+        "operation": operation,
+        "category": details["category"],
+        "http_status": details["http_status"],
+        "ip_blocked": details["ip_blocked"],
+        "runtime_related": details["runtime_related"],
+        "message": details["safe_message"],
+        "context": details["safe_context"],
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    with _LAST_ERROR_LOCK:
+        _LAST_ERROR["last"] = (time.time(), entry)
+    return entry
+
+
+def last_error() -> dict | None:
+    """Return the sanitized last failure, or None when absent or expired."""
+    with _LAST_ERROR_LOCK:
+        cached = _LAST_ERROR.get("last")
+        if not cached:
+            return None
+        stamp, entry = cached
+    if time.time() - stamp > _LAST_ERROR_TTL:
+        with _LAST_ERROR_LOCK:
+            _LAST_ERROR.pop("last", None)
+        return None
+    return dict(entry)
+
+
 def _log_failure(operation: str, exc: Exception, context: str = "") -> DownloadError:
     """Log one sanitized failure line and return a classified DownloadError."""
+    record_last_error(operation, exc, context)
     details = error_details(str(exc), context)
     logger.warning(
         "Downloader %s failed [%s] http_status=%s ip_blocked=%s runtime_related=%s: %s",
@@ -955,6 +1000,123 @@ def download(
         raise
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+PROBE_URL = "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+_PROBE_COOLDOWN = 30
+_PROBE_LOCK = threading.Lock()
+_PROBE_STATE: dict[str, float] = {}
+_MAX_PROBE_LINES = 40
+
+
+class ProbeBusy(RuntimeError):
+    """Raised when the deep probe was requested again too soon."""
+
+    def __init__(self, retry_after: int):
+        super().__init__(f"Chẩn đoán sâu vừa chạy. Thử lại sau khoảng {retry_after} giây.")
+        self.retry_after = retry_after
+
+
+class _ProbeLogger(_CaptureLogger):
+    """Capture only the yt-dlp debug lines that explain a player refusal.
+
+    yt-dlp emits per-client playability status, JS-challenge and EJS messages
+    through ``write_debug`` (only when ``verbose`` is on). Keeping that subset
+    shows *why* YouTube answered without a player response while still avoiding
+    a full noisy trace.
+    """
+
+    _KEEP = (
+        "player response", "playability", "js challenge", "challenge",
+        "ejs", "deno", "nsig", "po token", "po_token", "sign in",
+        "not a bot", "consent", "unavailable", "age-restricted", "age restricted",
+        "403", "429", "signature", "player client", "player_client",
+    )
+
+    def debug(self, message) -> None:
+        text = str(message or "")
+        if text.startswith("[debug] "):
+            body = text[len("[debug] ") :]
+            low = body.lower()
+            if any(needle in low for needle in self._KEEP):
+                self._add(body)
+            return
+        self._add(text)
+
+
+def reset_probe() -> None:
+    """Clear the probe cooldown (used by tests)."""
+    with _PROBE_LOCK:
+        _PROBE_STATE.clear()
+
+
+def probe_youtube(url: str | None = None) -> dict:
+    """Run one verbose extraction and report why YouTube refused the request.
+
+    Returns sanitized, filtered debug lines only. Never returns cookie or
+    token contents. A cooldown prevents repeatedly hitting YouTube from the
+    same worker.
+    """
+    target = validate_url(str(url or PROBE_URL))
+    if not _is_youtube_url(target):
+        raise ValueError("Chẩn đoán sâu chỉ hỗ trợ URL YouTube.")
+
+    started = time.monotonic()
+    capture = _ProbeLogger()
+    info: dict | None = None
+    error: Exception | None = None
+    try:
+        _require_youtube_runtime(target)
+        ytdlp = _require_ytdlp()
+        opts = _base_opts()
+    except Exception as exc:  # noqa: BLE001 - reported as probe output, not raised
+        error = exc
+    else:
+        # Arm the cooldown only when a real network request is about to run, so
+        # a missing runtime does not block an immediate retry.
+        now = time.monotonic()
+        with _PROBE_LOCK:
+            last = _PROBE_STATE.get("last", 0.0)
+            remaining = _PROBE_COOLDOWN - (now - last)
+            if last and remaining > 0:
+                raise ProbeBusy(int(remaining) + 1)
+            _PROBE_STATE["last"] = now
+        try:
+            opts.update({"skip_download": True, "verbose": True, "logger": capture})
+            with ytdlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(target, download=False)
+        except Exception as exc:  # noqa: BLE001 - the probe reports, never raises
+            error = exc
+
+    context = capture.context()
+    if error is None and not info:
+        error = RuntimeError("yt-dlp trả về thông tin rỗng (không có player response).")
+    if error is not None:
+        details = error_details(str(error), context)
+        record_last_error("probe", error, context)
+        ok = False
+        message = friendly_error(str(error), context=context)
+    else:
+        details = {
+            "category": "ok", "http_status": None, "ip_blocked": False,
+            "runtime_related": False,
+        }
+        ok = True
+        message = "YouTube trả player response bình thường."
+
+    return {
+        "ok": ok,
+        "url": target,
+        "title": (info or {}).get("title"),
+        "category": details["category"],
+        "http_status": details["http_status"],
+        "ip_blocked": details["ip_blocked"],
+        "runtime_related": details["runtime_related"],
+        "message": message,
+        "lines": capture.lines[-_MAX_PROBE_LINES:],
+        "elapsed_ms": int((time.monotonic() - started) * 1000),
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
 
 
 def cleanup_partial(prefix: str) -> None:

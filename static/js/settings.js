@@ -50,11 +50,33 @@
   }
 
   function diagRow(label, value, ok) {
-    const badge = ok === undefined ? "" : `<span class="badge ${ok ? "success" : "danger"}">${ok ? "OK" : "Thiếu"}</span>`;
+    let badge = "";
+    if (ok === null) {
+      badge = `<span class="badge">Không bắt buộc</span>`;
+    } else if (ok !== undefined) {
+      badge = `<span class="badge ${ok ? "success" : "danger"}">${ok ? "OK" : "Thiếu"}</span>`;
+    }
     return `<div class="kv">
       <div class="k">${escapeHtml(label)}</div>
       <div class="v" style="display:flex;align-items:center;gap:8px;justify-content:space-between">${escapeHtml(value || "—")}${badge}</div>
     </div>`;
+  }
+
+  function renderLastError(last) {
+    if (!last) return `<p class="hint">Chưa ghi nhận lỗi nào trong phiên này.</p>`;
+    const when = last.at ? new Date(last.at).toLocaleString("vi-VN") : "—";
+    const ops = { analyze: "phân tích", extract: "phân tích", download: "tải xuống", probe: "chẩn đoán sâu" };
+    const context = last.context
+      ? `<div class="mono" style="font-size:10px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin-top:6px">${escapeHtml(last.context)}</div>`
+      : "";
+    return `<div class="kv">
+        <div class="k">Lỗi gần nhất</div>
+        <div class="v" style="display:flex;align-items:center;gap:8px;justify-content:space-between">
+          <span>${escapeHtml(last.category || "unknown")}${last.http_status ? ` · HTTP ${last.http_status}` : ""}</span>
+          <span class="badge ${last.ip_blocked ? "warn" : "danger"}">${escapeHtml(ops[last.operation] || last.operation || "lỗi")}</span>
+        </div>
+      </div>
+      <p class="hint">${escapeHtml(when)} · ${escapeHtml(last.message || "")}</p>${context}`;
   }
 
   function renderDiagnostics(diag) {
@@ -75,19 +97,24 @@
     const node = diag.node?.found
       ? `${diag.node.version || "không rõ phiên bản"}${diag.node.executes ? "" : " · không chạy được"}`
       : "Không tìm thấy";
+    const nodeOk = !!(diag.node?.found && diag.node?.meets_minimum && diag.node?.executes);
+    // Node is only a fallback runtime: when Deno works it is not required, so a
+    // missing Node must not look like a failure.
+    const nodeBadge = nodeOk ? true : (diag.js_runtime?.available ? null : false);
     const rows = [
       diagRow("Sẵn sàng YouTube", diag.youtube_ready ? "Đủ điều kiện" : "Chưa đủ điều kiện", !!diag.youtube_ready),
       diagRow("Python", diag.python, undefined),
       diagRow("yt-dlp", diag.yt_dlp || "Chưa cài", !!diag.yt_dlp),
       diagRow("yt-dlp-ejs", diag.yt_dlp_ejs || "Chưa cài", !!diag.yt_dlp_ejs),
       diagRow("Deno", deno, !!diag.deno?.found && !!diag.deno?.meets_minimum && !!diag.deno?.executes),
-      diagRow("Node", node, !!diag.node?.found && !!diag.node?.meets_minimum && !!diag.node?.executes),
+      diagRow("Node", node, nodeBadge),
       diagRow("Runtime đang dùng", runtime, !!diag.js_runtime?.available),
       diagRow("Cookie", cookies, diag.cookies?.configured ? true : undefined),
       diagRow("Môi trường", env, undefined),
     ];
     const warnings = (diag.warnings || []).map((text) => `<p class="hint">${escapeHtml(text)}</p>`).join("");
-    $("setYtDiag").innerHTML = rows.join("") + warnings + (warnings ? "" : `<p class="hint">Không có cảnh báo.</p>`);
+    $("setYtDiag").innerHTML = rows.join("") + warnings + (warnings ? "" : `<p class="hint">Không có cảnh báo.</p>`)
+      + `<div class="stack-sm mt-16"><p class="hint" style="font-weight:650">Chẩn đoán lỗi</p>${renderLastError(diag.last_error)}</div>`;
   }
 
   async function loadDiagnostics(force = false) {
@@ -98,6 +125,43 @@
       renderDiagnostics(data.diagnostics);
     } catch (error) {
       box.innerHTML = `<p class="hint">Không kiểm tra được: ${escapeHtml(error.message)}</p>`;
+    }
+  }
+
+  async function runProbe() {
+    const button = $("setYtDiagProbe");
+    const box = $("setYtProbe");
+    VL.setBusy(button, true, "Đang chạy…");
+    box.innerHTML = `<p class="hint">Đang gửi một yêu cầu thử tới YouTube (có thể mất 10–30 giây)…</p>`;
+    try {
+      const data = await VL.api("/api/downloader/diagnostics/probe", { method: "POST", body: {} });
+      const probe = data.probe;
+      const badge = probe.ok
+        ? `<span class="badge success">OK</span>`
+        : `<span class="badge ${probe.ip_blocked ? "warn" : "danger"}">${escapeHtml(probe.category || "lỗi")}</span>`;
+      const lines = (probe.lines || []).map((line) =>
+        `<div class="mono" style="font-size:10px;line-height:1.5;white-space:pre-wrap;word-break:break-word">${escapeHtml(line)}</div>`
+      ).join("");
+      box.innerHTML = `<div class="kv">
+          <div class="k">Chẩn đoán sâu</div>
+          <div class="v" style="display:flex;align-items:center;gap:8px;justify-content:space-between">
+            <span>${escapeHtml(probe.title || probe.message || "")}</span>${badge}
+          </div>
+        </div>
+        <p class="hint">${escapeHtml(String(probe.elapsed_ms || 0))} ms${probe.http_status ? ` · HTTP ${probe.http_status}` : ""} · ${escapeHtml(probe.checked_at || "")}</p>
+        ${probe.ok ? "" : `<p class="hint">${escapeHtml(probe.message || "")}</p>`}
+        ${lines
+          ? `<details><summary class="hint">Chi tiết kỹ thuật (đã làm sạch cookie/token)</summary>${lines}</details>`
+          : `<p class="hint">Không có dòng chẩn đoán nào được ghi.</p>`}`;
+      if (!probe.ok) {
+        VL.toast(probe.message || "YouTube từ chối yêu cầu", "error");
+        // Keep the "Lỗi gần nhất" block in sync with the probe just run.
+        loadDiagnostics();
+      }
+    } catch (error) {
+      box.innerHTML = `<p class="hint">Không chạy được chẩn đoán sâu: ${escapeHtml(error.message)}</p>`;
+    } finally {
+      VL.setBusy(button, false);
     }
   }
 
@@ -192,6 +256,7 @@
 
   $("setRefresh").addEventListener("click", () => load(true));
   $("setYtDiagRefresh").addEventListener("click", () => loadDiagnostics(true));
+  $("setYtDiagProbe").addEventListener("click", runProbe);
   $("setSave").addEventListener("click", save);
   $("cleanTemp").addEventListener("click", () => cleanup("temp"));
   $("cleanUploads").addEventListener("click", () => cleanup("uploads"));

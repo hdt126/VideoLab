@@ -129,3 +129,20 @@ That result applies to the previous release commit. The new yt-dlp/Deno/Docker c
 | Preview YouTube MP4 download (real public video) | PASS — 506,018-byte 144p MP4, h264 video probed |
 | Settings → Chẩn đoán YouTube | PASS — settings.js syntax checked with Deno; page renders diagnostics card |
 | Render YouTube result | **NOT VERIFIED** — no Render dashboard/logs/deployed commit available. The branch adds diagnostics and an honest `ip_blocked` category; it does not claim a Render fix without a live test |
+
+## Last-error diagnostics follow-up (`fix/videolab-last-error-diagnostics`)
+
+Triggered by the live Render result: commit `cbec181`, `youtube_ready: true`,
+Deno `2.9.8` executing, `yt-dlp-ejs 0.8.0`, but a real analyze still returned
+`Failed to extract any player response`.
+
+| Check | Result |
+|---|---|
+| Full unittest suite | **Ran 79 tests - OK (skipped=2)** |
+| New tests | PASS — last-error recording/sanitizing, cache-independent `last_error`, probe debug filtering, probe cooldown → HTTP 429, probe endpoint payload, non-YouTube probe rejected, missing runtime does not arm cooldown |
+| `POST /api/downloader/diagnostics/probe` | PASS — returns `ok/category/lines/elapsed_ms`, sanitized; busy requests return 429; a missing runtime returns `js_runtime` twice (cooldown not armed); non-YouTube URL returns 400 |
+| Node badge | PASS — shows **Không bắt buộc** when Deno is the working runtime (Node is a fallback only) |
+| `settings.js` syntax (Deno `check`) | PASS |
+| `player_response` message length | 196 chars (limit 220 in tests); no longer blames missing packages |
+| Render result | **Still FAIL on YouTube extraction** — runtime is proven ready, so the cause is YouTube-side IP refusal; **Lỗi gần nhất** + **Chẩn đoán sâu** now expose the sub-reason. No server-side fix is claimed |
+
