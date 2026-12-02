@@ -17,6 +17,8 @@
 10. **Cloud caps are hard limits.** `VIDEOLAB_MAX_WORKERS=1`, `VIDEOLAB_MAX_UPLOAD_MB=100` and `VIDEOLAB_MAX_PENDING_TASKS=10` cannot be raised through Settings on Render Free. Extra queued jobs receive HTTP 429. Native NumPy/OpenCV threads are capped to 1 in the image. This is intentional but limits large/concurrent files.
 11. **Login redirects are internal-only.** External `next` URLs are rejected; this may surprise users who bookmark deep links with external hosts.
 12. **YouTube was not tested against a real public video.** The environment now installs yt-dlp stable `2026.11.23` with `yt-dlp[default]` and Deno `2.9.8`, but external playback was not exercised. YouTube may still block datacenter IPs or require cookies/PO tokens; a clear error is shown instead of a crash.
+13. **Render YouTube failure is not confirmed fixed.** No Render dashboard, logs or deployed commit was available for this branch. The app now distinguishes missing runtime from a YouTube IP block, adds safe diagnostics and avoids claiming a server-side fix without an actual Render test. Datacenter IP blocking remains a known external limitation.
+14. **Cookie support is optional and manual.** `VIDEOLAB_COOKIE_FILE` can point to a Render Secret File, but VideoLab never logs cookie contents, never bundles cookies into the image, and does not bypass DRM, paywalls or access controls.
 12. **Logout requires POST + CSRF.** A plain GET to `/logout` returns 405 by design.
 
 ## FFmpeg / processing

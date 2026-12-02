@@ -836,6 +836,146 @@ class TestDownloaderErrors(unittest.TestCase):
             os.environ.pop("VIDEOLAB_ALLOW_LOCALHOST", None)
         self.assertFalse((config.TEMP_DIR / f"dl_{task.id}").exists())
 
+    def test_ip_block_classified_from_ytdlp_warning_context(self):
+        message = "ERROR: Failed to extract any player response"
+        context = (
+            "WARNING: [youtube] dQw4w9WgXcQ: All player responses are invalid. "
+            "Your IP is likely being blocked by Youtube"
+        )
+        self.assertEqual(downloader.classify_error(message), "player_response")
+        self.assertEqual(downloader.classify_error_with_context(message, context), "ip_blocked")
+        details = downloader.error_details(message, context)
+        self.assertTrue(details["ip_blocked"])
+        # The category is the server-side IP block, not a missing dependency.
+        self.assertFalse(details["runtime_related"])
+        self.assertEqual(details["http_status"], None)
+        self.assertEqual(
+            downloader.friendly_error(message, context=context),
+            downloader.ERROR_MESSAGES["ip_blocked"],
+        )
+        # Without the warning, the raw message still classifies as before.
+        self.assertEqual(downloader.error_details(message)["category"], "player_response")
+
+    def test_download_error_carries_structured_diagnostics(self):
+        error = downloader.DownloadError(
+            "HTTP Error 429: Too Many Requests",
+            category="http_429",
+            http_status=429,
+            context="cookie=SECRET authorization=Bearer abc",
+        )
+        details = error.diagnostics()
+        self.assertEqual(details["category"], "http_429")
+        self.assertEqual(details["http_status"], 429)
+        self.assertFalse(details["runtime_related"])
+        self.assertNotIn("SECRET", details["safe_context"])
+        self.assertIn("[redacted]", details["safe_context"])
+
+    def test_error_sanitizer_never_logs_cookie_values(self):
+        for raw in (
+            "cookiefile=C:\\cookies.txt cookie=VIDEOINFOSECRET",
+            "ERROR: [youtube] x: Set-Cookie: SID=SECRET; Authorization: Bearer tk_SECRET",
+        ):
+            safe = downloader._sanitize_error(raw)
+            self.assertNotIn("VIDEOINFOSECRET", safe, raw)
+            self.assertNotIn("SID=SECRET", safe, raw)
+            self.assertNotIn("tk_SECRET", safe, raw)
+            self.assertIn("[redacted]", safe, raw)
+        safe_url = downloader._sanitize_error("ERROR: https://youtube.com/watch?token=SECRET&sig=xyz failed")
+        self.assertNotIn("SECRET&sig", safe_url)
+        self.assertIn("?[redacted]", safe_url)
+
+    def test_cookie_file_prefers_env_and_never_exposes_contents(self):
+        secret_dir = config.TEMP_DIR / "test_cookie"
+        secret_dir.mkdir(parents=True, exist_ok=True)
+        env_file = secret_dir / "render_cookie.txt"
+        env_file.write_text("# Netscape HTTP Cookie File\n.youtube\tTRUE\t/\tTRUE\t0\tSID\tvalue\n", encoding="utf-8")
+        project_file = config.BASE_DIR / "cookies.txt"
+        self.assertIsNone(downloader.cookie_file())
+        old_env, old_project = os.environ.get("VIDEOLAB_COOKIE_FILE"), project_file.exists()
+        try:
+            os.environ["VIDEOLAB_COOKIE_FILE"] = str(env_file)
+            status = downloader.cookie_status()
+            self.assertTrue(status["configured"])
+            self.assertEqual(status["source"], "env")
+            self.assertEqual(status["filename"], "render_cookie.txt")
+            selected = downloader.cookie_file()
+            self.assertEqual(selected, env_file)
+            os.environ["VIDEOLAB_COOKIE_FILE"] = str(secret_dir / "missing.txt")
+            project_file.write_text("# project cookie\n", encoding="utf-8")
+            self.assertEqual(downloader.cookie_file(), project_file)
+            status = downloader.cookie_status()
+            self.assertEqual(status["source"], "project")
+            self.assertTrue(status["env_missing"])
+            self.assertNotIn(str(env_file), downloader._sanitize_error(f"cookiefile={env_file}"))
+        finally:
+            if old_env is None:
+                os.environ.pop("VIDEOLAB_COOKIE_FILE", None)
+            else:
+                os.environ["VIDEOLAB_COOKIE_FILE"] = old_env
+            project_file.unlink(missing_ok=True)
+            env_file.unlink(missing_ok=True)
+            try:
+                secret_dir.rmdir()
+            except OSError:
+                pass
+
+    def test_base_opts_never_embed_cookie_contents(self):
+        os.environ["VIDEOLAB_COOKIE_FILE"] = str(config.BASE_DIR / "cookie_diag_only.txt")
+        try:
+            opts = downloader._base_opts()
+            self.assertNotIn("cookiefile", opts)
+            self.assertTrue(set(opts["js_runtimes"]) == {"deno", "node"})
+        finally:
+            os.environ.pop("VIDEOLAB_COOKIE_FILE", None)
+
+    def test_runtime_diagnostics_is_safe_and_complete(self):
+        os.environ.pop("VIDEOLAB_COOKIE_FILE", None)
+        downloader._RUNTIME_CACHE.clear()
+        diag = downloader.runtime_diagnostics(force=True)
+        downloader._RUNTIME_CACHE.clear()
+        self.assertIn("yt_dlp", diag)
+        self.assertIn("ejs_available", diag)
+        self.assertIn("youtube_ready", diag)
+        cookies = diag["cookies"]
+        self.assertIn("configured", cookies)
+        self.assertIn("source", cookies)
+        self.assertIn("filename", cookies)
+        self.assertNotIn("content", cookies)
+        self.assertIn("commit", diag["environment"])
+        self.assertIsInstance(diag["warnings"], list)
+        # Safe payload: no cookie contents or file paths outside basenames.
+        self.assertNotIn("# Netscape", json.dumps(diag))
+        self.assertIn("deno", diag)
+        self.assertIn("node", diag)
+
+    def test_diagnostics_endpoint_returns_safe_payload(self):
+        import app as flask_app
+        client = flask_app.app.test_client()
+        response = client.get("/api/downloader/diagnostics")
+        self.assertEqual(response.status_code, 200)
+        diag = response.get_json()["diagnostics"]
+        self.assertIn("yt_dlp", diag)
+        self.assertIn("cookies", diag)
+        payload = response.get_data(as_text=True)
+        self.assertNotIn("# Netscape HTTP Cookie File", payload)
+        self.assertNotIn("Set-Cookie", payload)
+
+    def test_analyze_failure_is_logged_safely(self):
+        message = "ERROR: Failed to extract any player response"
+        context = "WARNING: All player responses are invalid. Your IP is likely being blocked by Youtube"
+        with self.assertLogs(downloader.logger, level="WARNING") as logs:
+            error = downloader._log_failure(
+                "analyze",
+                RuntimeError(f"{message} cookie=VIDEOINFOSECRET"),
+                context,
+            )
+        joined = "\n".join(logs.output)
+        self.assertIn("failed [ip_blocked]", joined)
+        self.assertIn("ip_blocked=True", joined)
+        self.assertNotIn("VIDEOINFOSECRET", joined)
+        self.assertEqual(error.category, "ip_blocked")
+        self.assertIn("IP", str(error))
+
     @unittest.skipUnless(
         os.environ.get("VIDEOLAB_YOUTUBE_INTEGRATION") == "1",
         "Optional: set VIDEOLAB_YOUTUBE_INTEGRATION=1 and VIDEOLAB_TEST_VIDEO_URL",

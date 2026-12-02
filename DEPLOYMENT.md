@@ -50,10 +50,17 @@ Use the included `render.yaml` (free Docker web service). Required environment v
 | `VIDEOLAB_ADMIN_PASSWORD` | set in Dashboard (`sync: false`) |
 | `VIDEOLAB_ALLOW_LOCALHOST` | `0` |
 | `VIDEOLAB_DEBUG` | `0` |
+| `VIDEOLAB_COOKIE_FILE` | Optional Netscape cookie file path (Render Secret File). Contents are never logged |
 | `FFMPEG_PATH` | `/usr/bin/ffmpeg` |
 | `FFPROBE_PATH` | `/usr/bin/ffprobe` |
 
 Render injects `PORT`; the application and Gunicorn use it automatically.
+
+### YouTube runtime and diagnostics
+
+The image installs `yt-dlp[default]` (including `yt-dlp-ejs`) and Deno `2.9.8`; the app checks both before YouTube extraction. After signing in, use **Settings → Chẩn đoán YouTube** or `GET /api/downloader/diagnostics` to see versions, runtime execution, cookie presence (never contents), and the deployed commit.
+
+If diagnostics report `youtube_ready: true` but YouTube still returns `player_response`/`ip_blocked`, the likely cause is YouTube blocking the hosting IP. This is outside application code; do not add proxies/IP rotation/CAPTCHA evasion. Use another network or a legitimate cookie file via `VIDEOLAB_COOKIE_FILE`.
 
 ### Storage warning
 

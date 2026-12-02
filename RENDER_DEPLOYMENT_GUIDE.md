@@ -37,6 +37,7 @@ Set these in the Render Dashboard. **Do not paste them into source code or chat.
 | `VIDEOLAB_MAX_UPLOAD_MB` | `100` — hard upload cap on Free |
 | `VIDEOLAB_MAX_PENDING_TASKS` | `10` — cap the combined queued/running task count; reject extra submissions with HTTP 429 |
 | `VIDEOLAB_DEBUG` | `0` |
+| `VIDEOLAB_COOKIE_FILE` | Optional: a Render Secret File path such as `/etc/secrets/cookies.txt`. Never commit cookie contents. Leave unset to use no cookies |
 | `VIDEOLAB_HOST` | `0.0.0.0` |
 | `VIDEOLAB_NO_BROWSER` | `1` |
 | `FFMPEG_PATH` | `/usr/bin/ffmpeg` |
@@ -63,6 +64,12 @@ python -c "import cv2; print(cv2.__version__)"
 ```
 
 These must succeed. VideoLab also logs FFmpeg/FFprobe versions at startup.
+
+### YouTube diagnostics on Render
+
+After signing in, open **Settings → Chẩn đoán YouTube** or `GET /api/downloader/diagnostics`. The response only contains versions, runtime/execute flags, cookie configured/source/filename, and safe environment flags — never cookie contents or secrets.
+
+A `player_response` failure with `youtube_ready: true` means the code and dependencies are present but YouTube rejected the server IP. That is a hosting-side limitation. VideoLab does not use proxies, IP rotation, CAPTCHA evasion or account-cookie scraping; use another network or a legitimate cookie file supplied as a Render Secret File and referenced by `VIDEOLAB_COOKIE_FILE`.
 
 ## 6. Persistent storage
 
@@ -92,5 +99,6 @@ With Auto Deploy enabled, pushing to `main` rebuilds and restarts the service. B
 | Health check fails | Confirm `/health` returns 200 and `PORT` is not overridden incorrectly |
 | Login page shows but login fails | Verify admin env vars in Render Dashboard and restart service |
 | “FFmpeg missing” | Confirm `FFMPEG_PATH` / `FFPROBE_PATH` or PATH inside container |
+| YouTube “player response” | Open Settings → Chẩn đoán YouTube. Check `yt_dlp`, `yt_dlp_ejs`, Deno and `youtube_ready`; if all are OK, the Render IP is likely blocked by YouTube. This is not fixed by changing yt-dlp options |
 | Uploads disappear | Expected with ephemeral filesystem; configure persistent storage |
 | Tasks lost | Expected on restart; in-memory task manager |
