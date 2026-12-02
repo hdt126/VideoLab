@@ -976,6 +976,120 @@ class TestDownloaderErrors(unittest.TestCase):
         self.assertEqual(error.category, "ip_blocked")
         self.assertIn("IP", str(error))
 
+    def test_last_error_is_recorded_and_never_leaks_secrets(self):
+        downloader._LAST_ERROR.clear()
+        try:
+            downloader._log_failure(
+                "analyze",
+                RuntimeError("ERROR: Failed to extract any player response cookie=VIDEOINFOSECRET"),
+                "WARNING: All player responses are invalid. Your IP is likely being blocked by Youtube",
+            )
+            last = downloader.last_error()
+            self.assertIsNotNone(last)
+            self.assertEqual(last["operation"], "analyze")
+            self.assertEqual(last["category"], "ip_blocked")
+            self.assertTrue(last["ip_blocked"])
+            self.assertIn("at", last)
+            payload = json.dumps(last)
+            self.assertNotIn("VIDEOINFOSECRET", payload)
+            self.assertNotIn("Set-Cookie", payload)
+        finally:
+            downloader._LAST_ERROR.clear()
+        self.assertIsNone(downloader.last_error())
+
+    def test_diagnostics_last_error_is_not_frozen_by_cache(self):
+        downloader._LAST_ERROR.clear()
+        downloader._RUNTIME_CACHE.clear()
+        try:
+            first = downloader.runtime_diagnostics(force=True)
+            self.assertIn("last_error", first)
+            self.assertIsNone(first["last_error"])
+            downloader.record_last_error("extract", RuntimeError("ERROR: Video unavailable"))
+            # The runtime block is cached, but the last failure must stay live.
+            cached = downloader.runtime_diagnostics()
+            self.assertIsNotNone(cached["last_error"])
+            self.assertEqual(cached["last_error"]["category"], "unavailable")
+        finally:
+            downloader._LAST_ERROR.clear()
+            downloader._RUNTIME_CACHE.clear()
+
+    def test_deep_probe_caps_debug_lines_safely(self):
+        probe_logger = downloader._ProbeLogger()
+        probe_logger.debug("[debug] abc: web player response playability status: LOGIN_REQUIRED")
+        probe_logger.debug("[debug] ejs challenge fallback cookie=SESSIONVALUE")
+        probe_logger.debug("[debug] unrelated noisy detail that should be ignored")
+        joined = " | ".join(probe_logger.lines)
+        self.assertIn("playability status: LOGIN_REQUIRED", joined)
+        self.assertNotIn("unrelated noisy detail", joined)
+        self.assertNotIn("SESSIONVALUE", joined)
+        self.assertIn("[redacted]", joined)
+        # A normal capture logger still drops debug lines entirely.
+        quiet = downloader._CaptureLogger()
+        quiet.debug("[debug] abc: web player response playability status: LOGIN_REQUIRED")
+        self.assertEqual(quiet.lines, [])
+
+    def test_deep_probe_reports_sanitized_reason_and_cooldown(self):
+        from unittest import mock
+        import types
+
+        class FakeYDL:
+            def __init__(self, opts):
+                self.opts = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def extract_info(self, url, download=False):
+                raise RuntimeError("Sign in to confirm you're not a bot")
+
+        downloader.reset_probe()
+        try:
+            with mock.patch.object(downloader, "validate_url", side_effect=lambda u: u), \
+                 mock.patch.object(downloader, "_require_youtube_runtime"), \
+                 mock.patch.object(
+                     downloader, "_require_ytdlp",
+                     return_value=types.SimpleNamespace(YoutubeDL=FakeYDL),
+                 ):
+                result = downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["category"], "bot")
+            self.assertFalse(result["ip_blocked"])
+            self.assertIsInstance(result["lines"], list)
+            self.assertIn("elapsed_ms", result)
+            payload = json.dumps(result)
+            # Only the guidance text may mention a cookie *file name*; no file
+            # paths or cookie values are ever returned.
+            self.assertNotIn("/etc/secrets", payload)
+            self.assertNotIn("SESSIONVALUE", payload)
+            with self.assertRaises(downloader.ProbeBusy) as ctx:
+                downloader.probe_youtube("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+            self.assertGreaterEqual(ctx.exception.retry_after, 1)
+        finally:
+            downloader.reset_probe()
+
+    def test_probe_endpoint_returns_probe_and_maps_busy_to_429(self):
+        import app as flask_app
+        from unittest import mock
+
+        client = flask_app.app.test_client()
+        fake = {
+            "ok": True, "url": "https://www.youtube.com/watch?v=x", "title": "Video",
+            "category": "ok", "http_status": None, "ip_blocked": False,
+            "runtime_related": False, "message": "ok", "lines": [],
+            "elapsed_ms": 5, "checked_at": "2026-01-01T00:00:00+00:00",
+        }
+        with mock.patch.object(downloader, "probe_youtube", return_value=fake):
+            response = client.post("/api/downloader/diagnostics/probe", json={})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["probe"]["title"], "Video")
+        with mock.patch.object(downloader, "probe_youtube", side_effect=downloader.ProbeBusy(20)):
+            busy = client.post("/api/downloader/diagnostics/probe", json={})
+        self.assertEqual(busy.status_code, 429)
+        self.assertIn("Chẩn đoán sâu", busy.get_json()["error"])
+
     @unittest.skipUnless(
         os.environ.get("VIDEOLAB_YOUTUBE_INTEGRATION") == "1",
         "Optional: set VIDEOLAB_YOUTUBE_INTEGRATION=1 and VIDEOLAB_TEST_VIDEO_URL",

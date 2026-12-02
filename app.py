@@ -473,6 +473,7 @@ def api_downloader_analyze():
         raise ApiError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         details = downloader.error_details(str(exc))
+        downloader.record_last_error("analyze", exc)
         app.logger.warning(
             "Downloader analyze failed [%s] http_status=%s ip_blocked=%s: %s",
             details["category"], details["http_status"], details["ip_blocked"], details["safe_message"],
@@ -486,6 +487,20 @@ def api_downloader_diagnostics():
     """Safe runtime diagnostics for YouTube. Never returns cookie contents."""
     force = str(request.args.get("refresh") or "").lower() in ("1", "true", "yes")
     return jsonify({"diagnostics": downloader.runtime_diagnostics(force=force)})
+
+
+@app.post("/api/downloader/diagnostics/probe")
+def api_downloader_diagnostics_probe():
+    """Deep YouTube probe: one verbose extraction, sanitized debug lines only."""
+    data = _json_body()
+    url = str(data.get("url") or "").strip() or None
+    try:
+        result = downloader.probe_youtube(url)
+    except downloader.ProbeBusy as exc:
+        raise ApiError(str(exc), 429) from exc
+    except ValueError as exc:
+        raise ApiError(str(exc)) from exc
+    return jsonify({"probe": result})
 
 
 @app.post("/api/downloader/download")

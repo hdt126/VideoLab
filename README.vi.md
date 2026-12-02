@@ -266,7 +266,7 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 | Upload lỗi 413 | Video vượt 12 GB; tăng `MAX_CONTENT_LENGTH` trong `config.py` nếu máy đủ tài nguyên |
 | Tác vụ treo | Mở Activity panel, hủy tác vụ; kiểm tra ổ đĩa/temp và log console |
 | Downloader lỗi 403/bot | Cập nhật yt-dlp, thử lại sau, hoặc dùng `cookies.txt` hợp lệ |
-| YouTube báo “không trả player response” | Mở **Settings → Chẩn đoán YouTube** (hoặc `/api/downloader/diagnostics`). Nếu `youtube_ready` là true mà vẫn lỗi, IP máy chủ có thể bị YouTube chặn — đây là giới hạn hosting/datacenter, không phải thiếu package. Thử mạng khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE` |
+| YouTube báo “không trả player response” | Mở **Settings → Chẩn đoán YouTube** (hoặc `/api/downloader/diagnostics`), xem **Lỗi gần nhất** và bấm **Chẩn đoán sâu** để chạy một lần kiểm tra an toàn. Nếu `youtube_ready` là true mà vẫn lỗi, YouTube đang từ chối IP máy chủ — giới hạn hosting/datacenter, không phải thiếu package. Thử mạng/region khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE` |
 | Xóa chữ còn vết | Tăng “Giãn nở mask”, thử Navier-Stokes, chọn vùng sát chữ hơn, bật temporal consistency |
 
 ---

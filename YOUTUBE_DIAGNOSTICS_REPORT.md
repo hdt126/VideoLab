@@ -71,6 +71,27 @@ Status date: 2026-12-02
    datacenter IP. This is **not proven** for the specific Render service,
    because no dashboard, logs, or deployed commit SHA were available.
 
+### 3.1 Follow-up evidence from the live Render service
+
+The owner deployed merge commit `cbec181` and reported these facts:
+
+| Item | Value |
+|---|---|
+| Deployed commit | `cbec181` (merge of PR #3) |
+| Python / yt-dlp / yt-dlp-ejs | 3.11.18 / 2026.11.23 / 0.8.0 |
+| Deno | 2.9.8, `executes: true` |
+| Node | not found (expected: Deno is the primary runtime) |
+| `youtube_ready` | `true` |
+| Cookie | not used |
+| Real analyze with a public URL | **still fails** with `Failed to extract any player response` |
+
+This rules out the runtime/dependency hypothesis for the deployed service:
+the environment reports ready and Deno executes, yet YouTube still returns no
+player response. The remaining cause is YouTube-side refusal for that egress
+IP, but the exact sub-reason (consent, bot check, client refusal) is only
+visible in yt-dlp's verbose per-client output. The next section adds that
+evidence path inside the app itself.
+
 ## 4. What this branch changes
 
 - Captures yt-dlp warnings through a sanitizing logger and classifies the
@@ -85,13 +106,24 @@ Status date: 2026-12-02
   Contents are never logged, returned, or baked into the image.
 - Redacts cookies, `Set-Cookie`, authorization/bearer tokens and URL query
   strings before any log line.
+- Records the last extract/download failure in memory (sanitized) and shows
+  it as **Lỗi gần nhất** in the Settings card, so the cause is visible
+  without shell log access.
+- Adds **Chẩn đoán sâu** (`POST /api/downloader/diagnostics/probe`): one
+  verbose yt-dlp probe with a 30 s cooldown. It returns only filtered,
+  sanitized debug lines about player responses, playability status, JS
+  challenge/EJS and Deno, never cookies or tokens.
+- The `player_response` message now states that a ready runtime points to a
+  server-IP refusal instead of instructing users to reinstall packages.
+- Node shows **Không bắt buộc** when Deno is the working runtime, instead of
+  a misleading red **Thiếu** badge.
 
 ## 5. Validation
 
 | Check | Result |
 |---|---|
 | `compileall` (app, config, backend, tests) | PASS |
-| Full unittest suite | 72 tests — OK (2 skipped locally) |
+| Full unittest suite | 77 tests — OK (2 skipped locally) |
 | `pip check` | PASS |
 | Local `/health` | exactly `{"ok":true}` |
 | `GET /api/downloader/diagnostics` | PASS — safe metadata only |

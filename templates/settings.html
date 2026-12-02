@@ -174,9 +174,13 @@
           <div class="card-title"><svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg> Chẩn đoán YouTube</div>
           <div class="card-sub">Kiểm tra Python, yt-dlp, yt-dlp-ejs, Deno/Node và cookie. Không hiển thị nội dung cookie hay token.</div>
         </div>
-        <button class="btn btn-ghost btn-sm" id="setYtDiagRefresh" type="button">Kiểm tra</button>
+        <div class="flex" style="gap:8px">
+          <button class="btn btn-ghost btn-sm" id="setYtDiagRefresh" type="button">Kiểm tra</button>
+          <button class="btn btn-ghost btn-sm" id="setYtDiagProbe" type="button">Chẩn đoán sâu</button>
+        </div>
       </div>
       <div class="stack-sm" id="setYtDiag"><p class="hint">Chưa kiểm tra.</p></div>
+      <div class="stack-sm mt-8" id="setYtProbe"></div>
     </section>
 
     <section class="card">
