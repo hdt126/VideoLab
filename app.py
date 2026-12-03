@@ -43,6 +43,21 @@ app.config["MAX_CONTENT_LENGTH"] = config.max_upload_bytes()
 # Unlike Flask's limit it cannot change at runtime, so settings changes above
 # it need a restart to take effect.
 WAITRESS_BODY_CAP = None
+
+
+def effective_upload_bytes() -> int:
+    """The upload size the browser can really use right now.
+
+    Settings can be raised at runtime, but the waitress server cap is fixed at
+    startup and cuts the connection before Flask can answer. Report (and
+    enforce) the smaller of the two so the client never sends a doomed body.
+    """
+    limit = config.max_upload_bytes()
+    if WAITRESS_BODY_CAP:
+        limit = min(limit, WAITRESS_BODY_CAP)
+    return limit
+
+
 app.config["JSON_SORT_KEYS"] = False
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
@@ -78,8 +93,8 @@ def inject_common():
         "current_user": auth.current_user(),
         "csrf_token_value": auth.csrf_token() if auth.enabled() else "",
         "cloud_mode": config.is_cloud(),
-        "max_upload_bytes": config.max_upload_bytes(),
-        "max_upload_human": ff.human_size(config.max_upload_bytes()),
+        "max_upload_bytes": effective_upload_bytes(),
+        "max_upload_human": ff.human_size(effective_upload_bytes()),
     }
 
 
@@ -840,8 +855,8 @@ def build_status(force: bool = False) -> dict:
         "settings": config.load_settings(),
         "tasks": manager.stats(),
         "limits": {
-            "max_upload": config.max_upload_bytes(),
-            "max_upload_human": ff.human_size(config.max_upload_bytes()),
+            "max_upload": effective_upload_bytes(),
+            "max_upload_human": ff.human_size(effective_upload_bytes()),
             "resources": config.resource_limits(),
         },
     }
@@ -873,7 +888,15 @@ def api_save_settings():
             f"Giới hạn tải lên {ff.human_size(effective['max_upload_bytes'])} sẽ áp dụng đầy đủ sau khi "
             f"khởi động lại VideoLab; máy chủ hiện tại vẫn chặn ở {ff.human_size(WAITRESS_BODY_CAP)}."
         )
-    return jsonify({"settings": settings, "status": build_status(force=True), "notice": notice})
+    return jsonify({
+        "settings": settings,
+        "status": build_status(force=True),
+        "notice": notice,
+        # Effective cap after the save, so the page can refresh its meta tags
+        # without a reload (the waitress cap may still be lower).
+        "max_upload_bytes": effective_upload_bytes(),
+        "max_upload_human": ff.human_size(effective_upload_bytes()),
+    })
 
 
 @app.post("/api/system/open-folder")
@@ -956,7 +979,7 @@ def handle_task_queue_full(exc: TaskQueueFull):
 
 @app.errorhandler(413)
 def handle_too_large(_exc):
-    return jsonify({"error": f"Tệp quá lớn. Giới hạn hiện tại là {ff.human_size(config.max_upload_bytes())}."}), 413
+    return jsonify({"error": f"Tệp quá lớn. Giới hạn hiện tại là {ff.human_size(effective_upload_bytes())}."}), 413
 
 
 @app.errorhandler(404)

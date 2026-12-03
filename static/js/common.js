@@ -157,23 +157,56 @@
     return { bytes, human };
   }
 
+  function applyUploadLimit(bytes, human) {
+    const size = Number(bytes);
+    if (!size) return;
+    const label = human || "";
+    let meta = document.querySelector('meta[name="vl-max-upload"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "vl-max-upload";
+      document.head.appendChild(meta);
+    }
+    meta.content = String(size);
+    let humanMeta = document.querySelector('meta[name="vl-max-upload-human"]');
+    if (!humanMeta) {
+      humanMeta = document.createElement("meta");
+      humanMeta.name = "vl-max-upload-human";
+      document.head.appendChild(humanMeta);
+    }
+    humanMeta.content = label;
+  }
+
+  async function refreshUploadLimit() {
+    try {
+      const response = await fetch("/api/status", { headers: { Accept: "application/json" } });
+      if (!response.ok) return null;
+      const data = await response.json();
+      const limits = data.limits || {};
+      if (!limits.max_upload) return null;
+      applyUploadLimit(limits.max_upload, limits.max_upload_human);
+      return { bytes: Number(limits.max_upload), human: limits.max_upload_human || "" };
+    } catch {
+      return null;
+    }
+  }
+
   function uploadFiles(files, onProgress) {
     return new Promise((resolve, reject) => {
       if (!files || !files.length) { reject(new Error("Chưa chọn tệp")); return; }
       const list = Array.from(files);
+      const largest = list.reduce((max, file) => (file.size > max.size ? file : max), list[0]);
+      const overhead = 1024 * list.length;
+      const total = list.reduce((sum, file) => sum + file.size, 0);
       // Check the size before sending: when the request body is over the
       // server limit the connection can be cut before the 413 JSON arrives,
       // which would otherwise surface as a vague network error.
       const limit = uploadLimit();
-      if (limit) {
-        const largest = list.reduce((max, file) => (file.size > max.size ? file : max), list[0]);
-        const overhead = 1024 * list.length;
-        const total = list.reduce((sum, file) => sum + file.size, 0);
-        if (largest.size > limit.bytes || total + overhead > limit.bytes) {
-          const name = list.length > 1 ? "Các tệp đã chọn" : `"${largest.name}"`;
-          reject(new Error(`${name} vượt giới hạn tải lên ${limit.human}. Hãy chọn tệp nhỏ hơn.`));
-          return;
-        }
+      if (limit && (largest.size > limit.bytes || total + overhead > limit.bytes)) {
+        const name = list.length > 1 ? "Các tệp đã chọn" : `"${largest.name}"`;
+        const human = limit.human || formatBytes(limit.bytes);
+        reject(new Error(`${name} vượt giới hạn tải lên ${human}. Hãy chọn tệp nhỏ hơn.`));
+        return;
       }
       const form = new FormData();
       list.forEach((file) => form.append("files", file));
@@ -190,12 +223,25 @@
         if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return; }
         if (xhr.status === 413) {
           // Some servers/proxies reject the body before Flask can return JSON.
-          reject(new Error(data.error || `Tệp quá lớn so với giới hạn tải lên${limit ? ` ${limit.human}` : ""}. Hãy chọn tệp nhỏ hơn.`));
+          const human = limit ? (limit.human || formatBytes(limit.bytes)) : "";
+          reject(new Error(data.error || `Tệp quá lớn so với giới hạn tải lên${human ? ` ${human}` : ""}. Hãy chọn tệp nhỏ hơn.`));
           return;
         }
         reject(new Error(data.error || `Tải lên thất bại (${xhr.status})`));
       });
-      xhr.addEventListener("error", () => reject(new Error("Không kết nối được tới VideoLab")));
+      xhr.addEventListener("error", async () => {
+        // A dropped connection is often the server/proxy cutting an oversized
+        // body. Re-read the live limit so a tab opened before a settings change
+        // still gets an accurate answer instead of a vague network error.
+        const current = await refreshUploadLimit();
+        if (current && (largest.size > current.bytes || total + overhead > current.bytes)) {
+          const name = list.length > 1 ? "Các tệp đã chọn" : `"${largest.name}"`;
+          const human = current.human || formatBytes(current.bytes);
+          reject(new Error(`${name} vượt giới hạn tải lên ${human}. Hãy chọn tệp nhỏ hơn.`));
+          return;
+        }
+        reject(new Error("Không kết nối được tới VideoLab"));
+      });
       xhr.addEventListener("abort", () => reject(new Error("Đã hủy tải lên")));
       xhr.send(form);
     });
@@ -554,7 +600,7 @@
 
   window.VL = {
     api, toast, icon, escapeHtml, formatBytes, formatDuration, formatTimecode, parseTimecode, timeAgo, truncate,
-    setBusy, uploadFiles, bindDropzone, fileRow, statusBadge, outputList, taskCard,
+    setBusy, uploadFiles, uploadLimit, applyUploadLimit, refreshUploadLimit, bindDropzone, fileRow, statusBadge, outputList, taskCard,
     cancelTask, removeTask, ingestTask, watchTask, watchTasks, subscribeTasks, pollNow,
     loadStatus, renderStatus, bindTabs, copyText, state,
   };
