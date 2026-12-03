@@ -166,6 +166,7 @@ No analytics, telemetry, or third-party cloud storage is integrated by default. 
 | Download blocked as internal address | Do not use localhost/private URLs unless testing with `VIDEOLAB_ALLOW_LOCALHOST=1` |
 | Upload rejected | Reduce file size or raise the upload limit in Settings |
 | YouTube says “không trả player response” | Open **Settings → Chẩn đoán YouTube** (or `/api/downloader/diagnostics`). Read **Lỗi gần nhất** and press **Chẩn đoán sâu** for one safe, verbose probe. If `youtube_ready` is true and the probe still fails, YouTube is refusing the server IP (hosting/datacenter limitation), not a missing package. Try another network/region or a legitimate cookie file via `VIDEOLAB_COOKIE_FILE` |
+| YouTube returns HTTP 429 / “PO Token Providers: none” | This is rate limiting from the server IP, not a missing package. Wait 15–30 minutes; if it persists, the hosting IP is blocked. Try another network or a legitimate cookie file via `VIDEOLAB_COOKIE_FILE`. The PO Token line is informational |
 | A task failed with FFmpeg error | Open Task History; check free disk space and the log in `logs/` |
 | Text removal leaves artifacts | Use tighter regions, increase mask dilation, try Navier-Stokes and keep temporal smoothing enabled |
 

@@ -101,7 +101,11 @@ evidence path inside the app itself.
   cookie presence (configured / source / filename only), `youtube_ready`
   and cloud/render/commit flags.
 - Adds `http_429`, `dns`, `network` categories and structured
-  `DownloadError` diagnostics.
+  `DownloadError` diagnostics. An explicit HTTP 429 found in yt-dlp warnings
+  now overrides the generic `Failed to extract any player response` text, so
+  a hosting-IP rate limit is not misreported as a missing runtime. The
+  `[pot] PO Token Providers: none` line is kept as information, not treated
+  as an error.
 - Supports an optional Render Secret File through `VIDEOLAB_COOKIE_FILE`.
   Contents are never logged, returned, or baked into the image.
 - Redacts cookies, `Set-Cookie`, authorization/bearer tokens and URL query
@@ -125,7 +129,7 @@ evidence path inside the app itself.
 | Check | Result |
 |---|---|
 | `compileall` (app, config, backend, tests) | PASS |
-| Full unittest suite | 79 tests - OK (2 skipped locally) |
+| Full unittest suite | 82 tests - OK (2 skipped locally) |
 | `pip check` | PASS |
 | Local `/health` | exactly `{"ok":true}` |
 | `GET /api/downloader/diagnostics` | PASS — safe metadata only |
