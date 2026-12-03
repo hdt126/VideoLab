@@ -8,11 +8,14 @@ except the local downloader test, which uses a loopback HTTP server.
 """
 from __future__ import annotations
 
+import importlib.metadata
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -563,6 +566,32 @@ class TestWebSecurity(unittest.TestCase):
         self.assertEqual(flask_app.app.config["SESSION_COOKIE_NAME"], "videolab_session")
         self.assertIsInstance(flask_app.app.config["SESSION_COOKIE_SECURE"], bool)
 
+    def test_admin_password_rotation_follows_environment(self):
+        new_password = "Pw2!" + uuid.uuid4().hex
+        os.environ["VIDEOLAB_ADMIN_PASSWORD"] = new_password
+        self.auth.ensure_admin()
+        self.assertFalse(self.auth.verify(self.user, self.password))
+        self.assertTrue(self.auth.verify(self.user, new_password))
+        os.environ["VIDEOLAB_ADMIN_PASSWORD"] = self.password
+        self.auth.ensure_admin()
+        self.assertTrue(self.auth.verify(self.user, self.password))
+        self.assertFalse(self.auth.verify(self.user, new_password))
+
+    def test_removed_admin_account_is_revoked(self):
+        old_user, old_password = self.user, self.password
+        other_user = "sec_" + uuid.uuid4().hex[:8]
+        other_password = "Pw3!" + uuid.uuid4().hex
+        os.environ["VIDEOLAB_ADMIN_USERNAME"] = other_user
+        os.environ["VIDEOLAB_ADMIN_PASSWORD"] = other_password
+        self.auth.ensure_admin()
+        self.assertTrue(self.auth.verify(other_user, other_password))
+
+        os.environ["VIDEOLAB_ADMIN_USERNAME"] = old_user
+        os.environ["VIDEOLAB_ADMIN_PASSWORD"] = old_password
+        self.auth.ensure_admin()
+        self.assertFalse(self.auth.verify(other_user, other_password))
+        self.assertTrue(self.auth.verify(old_user, old_password))
+
     def test_login_logout_and_csrf(self):
         page = self.client.get("/login").get_data(as_text=True)
         import re
@@ -715,11 +744,17 @@ class TestToolEdgeCases(unittest.TestCase):
         self.assertTrue(info["has_video"])
 
     def test_cutter_copy_mode(self):
-        result = cutter.cut(make_task("cutter"), str(SOURCE), 0, 1, "copy", "mp4")
+        result = cutter.cut(make_task("cutter"), str(SOURCE), 1, 3.5, "copy", "mp4")
         output = config.OUTPUT_DIR / result["outputs"][0]["name"]
         info = video_info.analyze(output)
         self.assertTrue(info["has_video"])
+        self.assertTrue(info["has_audio"])
         self.assertEqual(result["mode"], "copy")
+        # Copy mode starts at the nearest keyframe, so the clip can be longer
+        # than requested; it must never be shorter or lose the video stream.
+        self.assertGreaterEqual(info["duration"], 2.4)
+        self.assertIsNotNone(result["actual_duration"])
+        self.assertAlmostEqual(result["actual_duration"], info["duration"], delta=0.1)
 
     def test_subtitle_remover_rejects_file_without_subtitles(self):
         with self.assertRaises(ValueError):
@@ -774,6 +809,31 @@ class TestApiRobustness(unittest.TestCase):
             content_type="multipart/form-data",
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_pages_expose_upload_limit(self):
+        page = self.client.get("/converter").get_data(as_text=True)
+        limit = config.max_upload_bytes()
+        self.assertIn(f'name="vl-max-upload" content="{limit}"', page)
+        self.assertIn('name="vl-max-upload-human"', page)
+        self.assertIn(ff.human_size(limit), page)
+
+    def test_oversized_upload_returns_json_413(self):
+        import app as flask_app
+
+        original = flask_app.app.config["MAX_CONTENT_LENGTH"]
+        flask_app.app.config["MAX_CONTENT_LENGTH"] = 1024
+        try:
+            response = self.client.post(
+                "/api/upload",
+                data=b"x" * 4096,
+                content_type="multipart/form-data; boundary=vl",
+            )
+        finally:
+            flask_app.app.config["MAX_CONTENT_LENGTH"] = original
+        self.assertEqual(response.status_code, 413)
+        payload = response.get_json()
+        self.assertIn("lớn", payload["error"])
+        self.assertNotIn("D:\\", payload["error"])
 
     def test_output_path_traversal_rejected(self):
         response = self.client.get("/api/files/output/..%2Fconfig.py")
@@ -1230,6 +1290,58 @@ class TestDeploymentLimits(unittest.TestCase):
             })
         self.assertEqual(response.status_code, 507)
         self.assertIn("đĩa", response.get_json()["error"].lower())
+
+
+class TestLocalLauncherCompatibility(unittest.TestCase):
+    """The Windows launchers must match the Python versions requirements.txt supports."""
+
+    def test_start_scripts_accept_python_310(self):
+        gate = re.compile(r"sys\.version_info\s*>=\s*\((\d+)\s*,\s*(\d+)\)")
+        for name in ("start.bat", "setup.bat"):
+            text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
+            match = gate.search(text)
+            self.assertIsNotNone(match, f"{name} has no Python version gate")
+            minimum = (int(match.group(1)), int(match.group(2)))
+            self.assertLessEqual(
+                minimum, (3, 10),
+                f"{name} rejects Python 3.10, but requirements.txt supports it",
+            )
+
+    def test_requirements_select_ytdlp_per_python_version(self):
+        try:
+            from packaging.requirements import Requirement
+        except ImportError:
+            from pip._vendor.packaging.requirements import Requirement
+
+        lines = [
+            line.strip()
+            for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        requirements = [Requirement(line) for line in lines]
+
+        def applicable(version: str):
+            env = {"python_version": version, "platform_system": "Windows", "sys_platform": "win32"}
+            return [req for req in requirements if req.marker is None or req.marker.evaluate(env)]
+
+        py310 = applicable("3.10")
+        py311 = applicable("3.11")
+        yt310 = [req for req in py310 if req.name == "yt-dlp"]
+        yt311 = [req for req in py311 if req.name == "yt-dlp"]
+        self.assertEqual(len(yt310), 1, "Python 3.10 needs exactly one yt-dlp pin")
+        self.assertEqual(len(yt311), 1, "Python 3.11+ needs exactly one yt-dlp pin")
+        self.assertIn("2026.10.21", str(yt310[0].specifier))
+        self.assertIn("2026.11.23", str(yt311[0].specifier))
+        self.assertNotIn("gunicorn", [req.name for req in py310])
+
+        current = f"{sys.version_info.major}.{sys.version_info.minor}"
+        current_yt = [req for req in applicable(current) if req.name == "yt-dlp"]
+        self.assertEqual(len(current_yt), 1, f"Python {current} has no yt-dlp pin")
+        installed = importlib.metadata.version("yt-dlp")
+        self.assertTrue(
+            current_yt[0].specifier.contains(installed, prereleases=True),
+            f"installed yt-dlp {installed} does not satisfy {current_yt[0].specifier}",
+        )
 
 
 if __name__ == "__main__":

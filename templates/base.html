@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
   <meta name="csrf-token" content="{{ csrf_token_value }}">
+  <meta name="vl-max-upload" content="{{ max_upload_bytes }}">
+  <meta name="vl-max-upload-human" content="{{ max_upload_human }}">
   <title>{{ page_title }} · VideoLab</title>
   <link rel="icon" href="{{ url_for('static', filename='assets/favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">

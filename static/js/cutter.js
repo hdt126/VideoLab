@@ -117,12 +117,16 @@
     const result = task.result || {};
     const outputs = result.outputs || [];
     const body = $("cutResultBody");
+    const requested = Number(result.duration) || 0;
+    const actual = Number(result.actual_duration) || requested;
+    const expanded = result.mode === "copy" && actual > requested + 0.05;
     body.innerHTML = `
       <div class="result-hero">
         <div class="rh-icon">${VL.icon("check")}</div>
         <div class="grow">
-          <h3>Đã cắt ${escapeHtml(VL.formatDuration(result.duration || 0))}</h3>
+          <h3>Đã cắt ${escapeHtml(VL.formatDuration(actual))}</h3>
           <p>${escapeHtml(VL.formatTimecode(result.start || 0))} → ${escapeHtml(VL.formatTimecode(result.end || 0))} · ${escapeHtml(result.mode === "copy" ? "stream copy" : "mã hóa chính xác")}</p>
+          ${expanded ? `<p class="hint mt-8">Bạn yêu cầu ${escapeHtml(VL.formatDuration(requested))}; chế độ copy bắt đầu từ keyframe gần nhất nên clip thực tế dài ${escapeHtml(actual.toFixed(2))} giây.</p>` : ""}
         </div>
       </div>
       ${outputs[0] ? `<div class="video-stage mt-12"><video src="${escapeHtml(outputs[0].url)}" controls preload="metadata" playsinline></video></div>` : ""}

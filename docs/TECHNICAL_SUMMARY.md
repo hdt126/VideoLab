@@ -61,7 +61,7 @@ Quality tiers are: `best`, `2160`, `1440`, `1080`, `720`, `480`, `360`, or any n
 
 ## Web runtime and security
 
-- Container runtime: Python 3.10 slim, FFmpeg/FFprobe from apt, Gunicorn `gthread` with one worker.
+- Container runtime: Python 3.11 slim, FFmpeg/FFprobe from apt, Gunicorn `gthread` with one worker.
 - `PORT` from the platform is honoured; local default is 10000 in containers.
 - Single-admin authentication via `backend/auth.py`, PBKDF2-SHA256 password hashes, Flask signed sessions, CSRF tokens and basic rate limiting.
 - `backend/storage.py` provides a local filesystem adapter and a single point to add object storage later.

@@ -216,10 +216,14 @@
       const data = await VL.api("/api/settings", { method: "POST", body });
       fill(data.settings);
       render(data.status);
-      $("setSaveHint").textContent = portChanged
-        ? "Đã lưu. Khởi động lại VideoLab để áp dụng cổng mới."
+      const hints = [];
+      if (portChanged) hints.push("Đã lưu. Khởi động lại VideoLab để áp dụng cổng mới.");
+      if (data.notice) hints.push(data.notice);
+      $("setSaveHint").textContent = hints.length
+        ? hints.join(" ")
         : `Đã lưu lúc ${new Date().toLocaleTimeString("vi-VN")}.`;
-      VL.toast(portChanged ? "Đã lưu. Cần khởi động lại để đổi cổng." : "Đã lưu cài đặt", "success");
+      if (data.notice) VL.toast(data.notice, "warn");
+      else VL.toast(portChanged ? "Đã lưu. Cần khởi động lại để đổi cổng." : "Đã lưu cài đặt", "success");
     } catch (error) {
       VL.toast(error.message, "error");
     } finally {

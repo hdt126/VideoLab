@@ -39,6 +39,10 @@ except Exception:  # pragma: no cover
 app = Flask(__name__, static_folder=str(config.STATIC_DIR), template_folder=str(config.TEMPLATE_DIR))
 app.secret_key = os.environ.get("VIDEOLAB_SECRET_KEY") or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = config.max_upload_bytes()
+# Set by serve(): the hard request-body cap baked into the waitress server.
+# Unlike Flask's limit it cannot change at runtime, so settings changes above
+# it need a restart to take effect.
+WAITRESS_BODY_CAP = None
 app.config["JSON_SORT_KEYS"] = False
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
@@ -74,6 +78,8 @@ def inject_common():
         "current_user": auth.current_user(),
         "csrf_token_value": auth.csrf_token() if auth.enabled() else "",
         "cloud_mode": config.is_cloud(),
+        "max_upload_bytes": config.max_upload_bytes(),
+        "max_upload_human": ff.human_size(config.max_upload_bytes()),
     }
 
 
@@ -316,6 +322,8 @@ def api_upload():
         raise ApiError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi upload.", 507)
     uploads: list[dict] = []
     errors: list[str] = []
+    if len(files) > 20:
+        errors.append(f"Chỉ xử lý tối đa 20 tệp mỗi lần; {len(files) - 20} tệp đã bị bỏ qua.")
     for file_storage in files[:20]:
         original = file_storage.filename or "video"
         ext = Path(original).suffix.lower()
@@ -340,7 +348,11 @@ def api_upload():
                 target.unlink(missing_ok=True)
             except OSError:
                 pass
-            errors.append(f"{original}: {str(exc).strip() or 'không đọc được video'}")
+            message = str(exc).strip() or "không đọc được video"
+            # ffprobe names the stored temp file; show the user's file name instead
+            # so internal paths never leak to the browser.
+            message = message.replace(str(target), original)
+            errors.append(f"{original}: {message}")
     if not uploads:
         raise ApiError("Không tải lên được tệp nào. " + " | ".join(errors[:3]))
     return jsonify({"uploads": uploads, "errors": errors})
@@ -855,7 +867,13 @@ def api_save_settings():
     app.config["MAX_CONTENT_LENGTH"] = effective["max_upload_bytes"]
     ffmpeg_manager.refresh()
     _tool_cache["at"] = 0
-    return jsonify({"settings": settings, "status": build_status(force=True)})
+    notice = None
+    if WAITRESS_BODY_CAP is not None and effective["max_upload_bytes"] > WAITRESS_BODY_CAP:
+        notice = (
+            f"Giới hạn tải lên {ff.human_size(effective['max_upload_bytes'])} sẽ áp dụng đầy đủ sau khi "
+            f"khởi động lại VideoLab; máy chủ hiện tại vẫn chặn ở {ff.human_size(WAITRESS_BODY_CAP)}."
+        )
+    return jsonify({"settings": settings, "status": build_status(force=True), "notice": notice})
 
 
 @app.post("/api/system/open-folder")
@@ -1041,9 +1059,10 @@ if __name__ == "__main__":
     print(f"[VideoLab] Running at {url}")
     try:
         from waitress import serve
+        WAITRESS_BODY_CAP = config.max_upload_bytes()
         serve(
             app, host=host, port=port, threads=8,
-            max_request_body_size=config.max_upload_bytes(),
+            max_request_body_size=WAITRESS_BODY_CAP,
             channel_timeout=900,
         )
     except ImportError:
