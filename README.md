@@ -28,7 +28,7 @@ Screenshots are not included in this repository yet.
 
 ## Technology stack
 
-- Python 3.11+ (yt-dlp stable 2026.11.23 requires 3.11+)
+- Python 3.10+ (3.11+ recommended; yt-dlp 2026.11.23 requires 3.11+, while Python 3.10 uses the latest compatible release, 2026.10.21)
 - Flask 3.x + Waitress
 - FFmpeg / FFprobe 9.1 Essentials
 - OpenCV (`opencv-python-headless`) + NumPy
@@ -40,7 +40,7 @@ Screenshots are not included in this repository yet.
 ## Requirements
 
 - Windows 10 64-bit for the desktop scripts.
-- Python 3.11 or newer.
+- Python 3.10 or newer (3.11+ recommended for the newest yt-dlp).
 - FFmpeg and FFprobe executables (with `libx264`, `aac`, `libmp3lame`, `libvpx-vp9`, `libopus`).
 - Roughly 1–2 GB free disk space for temporary video files.
 
@@ -50,7 +50,7 @@ Python packages are listed in `requirements.txt`. FFmpeg is a standalone executa
 
 ## 1. Install Python
 
-Install Python 3.11+ from <https://www.python.org/downloads/windows/> and select **Add Python to PATH** during setup. If you have an older Python (e.g. 3.10), upgrade it: current yt-dlp stable no longer supports it.
+Install Python 3.10+ from <https://www.python.org/downloads/windows/> and select **Add Python to PATH** during setup. Python 3.11+ receives the newest yt-dlp (2026.11.23); on Python 3.10, `requirements.txt` automatically selects yt-dlp 2026.10.21, the newest release that still supports it. Upgrading to 3.11+ is recommended for the latest YouTube fixes.
 
 For YouTube downloads, install a JavaScript runtime — **Deno >=2.3** is recommended (<https://deno.com>); Node >=22 also works. On Windows without a supported runtime, the Downloader shows a clear warning but the rest of VideoLab keeps working.
 

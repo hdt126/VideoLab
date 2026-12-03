@@ -35,17 +35,17 @@ Bộ công cụ xử lý video với giao diện web hiện đại, xử lý n�
 ## Yêu cầu
 
 - Windows 10/11 (64-bit)
-- Python **3.11+** (yt-dlp stable 2026.11.23 không hỗ trợ 3.10)
+- Python **3.10+** (khuyến nghị 3.11+; yt-dlp 2026.11.23 yêu cầu 3.11+, Python 3.10 dùng bản tương thích mới nhất 2026.10.21)
 - FFmpeg + FFprobe có `libx264`, `libvpx-vp9`, `libopus`, `aac`, `libmp3lame`
 - Khoảng 1–2 GB dung lượng trống cho FFmpeg và video tạm
 
 VideoLab đã được kiểm thử với:
 
-- Python 3.11+ (yt-dlp stable 2026.11.23 không hỗ trợ 3.10)
+- Python 3.10+ (khuyến nghị 3.11+)
 - Flask 3.1.3
 - OpenCV 5.1.0
 - NumPy 2.2.6
-- yt-dlp stable 2026.11.23 (cài qua `yt-dlp[default]`) + Deno >=2.3 cho YouTube
+- yt-dlp stable 2026.11.23 trên Python 3.11+ hoặc 2026.10.21 trên Python 3.10 (cài qua `yt-dlp[default]`) + Deno >=2.3 cho YouTube
 - FFmpeg 9.1 essentials (gyan.dev)
 
 ---
@@ -248,7 +248,7 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 - **Phụ đề dạng hình ảnh** (PGS, DVD) không trích xuất được sang SRT/ASS/VTT; VideoLab không tích hợp OCR.
 - **DRM, livestream, nội dung riêng tư** không được hỗ trợ. Không có cơ chế vượt bảo vệ bản quyền.
 - **WebM/VP9** mã hóa chậm; video 4K dài có thể mất nhiều thời gian.
-- **Upload giới hạn 12 GB** mỗi request (cấu hình `MAX_CONTENT_LENGTH` trong `config.py`). Dung lượng RAM/ổ đĩa và tốc độ ổ đĩa ảnh hưởng trực tiếp.
+- **Upload giới hạn 12 GB** mỗi request (chỉnh trong **Settings → Giới hạn tải lên**, tối đa 12 GB; trên Render Free bị chặn ở 100 MB bởi `VIDEOLAB_MAX_UPLOAD_MB`). Dung lượng RAM/ổ đĩa và tốc độ ổ đĩa ảnh hưởng trực tiếp.
 - **Tệp upload/output không tự xóa** để tránh mất dữ liệu; dùng Settings để dọn temp/uploads cũ.
 - **Chạy cục bộ**: server chỉ lắng nghe `127.0.0.1`, không mở ra mạng LAN.
 - Nếu FFmpeg báo thiếu encoder, thay bản build có đủ `libx264`, `libvpx-vp9`, `libopus`, `aac`, `libmp3lame`.
@@ -260,10 +260,10 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 | Triệu chứng | Cách khắc phục |
 | --- | --- |
 | “Không tìm thấy FFmpeg” | Đặt `ffmpeg.exe`/`ffprobe.exe` vào `tools\ffmpeg\bin`, hoặc cấu hình **Settings → Thư mục FFmpeg**, hoặc thêm FFmpeg vào PATH |
-| `start.bat` báo thiếu Python | Cài Python 3.11+ và tick “Add python.exe to PATH” |
+| `start.bat` báo thiếu Python | Cài Python 3.10+ (khuyến nghị 3.11+) và tick “Add python.exe to PATH” |
 | Cài pip thất bại | Kiểm tra mạng, chạy `.venv\Scripts\python.exe -m pip install -r requirements.txt` |
 | Video không phát trong trình duyệt | Trình duyệt không hỗ trợ codec (ví dụ MKV/AVI); tải file về hoặc chuyển sang MP4 |
-| Upload lỗi 413 | Video vượt 12 GB; tăng `MAX_CONTENT_LENGTH` trong `config.py` nếu máy đủ tài nguyên |
+| Upload lỗi 413 | Video vượt giới hạn trong **Settings → Giới hạn tải lên** (mặc định/tối đa 12 GB; Render Free 100 MB). Giảm dung lượng video hoặc tăng giới hạn nếu máy đủ tài nguyên |
 | Tác vụ treo | Mở Activity panel, hủy tác vụ; kiểm tra ổ đĩa/temp và log console |
 | Downloader lỗi 403/bot | Cập nhật yt-dlp, thử lại sau, hoặc dùng `cookies.txt` hợp lệ |
 | YouTube báo “không trả player response” | Mở **Settings → Chẩn đoán YouTube** (hoặc `/api/downloader/diagnostics`), xem **Lỗi gần nhất** và bấm **Chẩn đoán sâu** để chạy một lần kiểm tra an toàn. Nếu `youtube_ready` là true mà vẫn lỗi, YouTube đang từ chối IP máy chủ — giới hạn hosting/datacenter, không phải thiếu package. Thử mạng/region khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE` |

@@ -53,17 +53,26 @@ def _derive(password: str, salt: str) -> str:
 
 
 def ensure_admin() -> bool:
-    """Create the initial admin only from env vars. Never hardcode credentials."""
+    """Create or refresh the single admin from env vars. Never hardcode credentials.
+
+    The environment is the source of truth: changing ``VIDEOLAB_ADMIN_PASSWORD``
+    rotates the stored hash, and changing ``VIDEOLAB_ADMIN_USERNAME`` revokes the
+    previous account instead of leaving a stale login behind.
+    """
     username = (os.environ.get("VIDEOLAB_ADMIN_USERNAME") or "").strip()
     password = os.environ.get("VIDEOLAB_ADMIN_PASSWORD") or ""
     if not username or not password:
         return False
-    salt = secrets.token_hex(16)
     with _lock, _connect() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO users (username, salt, hash, role, created_at) VALUES (?,?,?,?,?)",
-            (username, salt, _derive(password, salt), "admin", time.time()),
-        )
+        row = conn.execute("SELECT salt, hash FROM users WHERE username=?", (username,)).fetchone()
+        if not row or not hmac.compare_digest(str(row[1]), _derive(password, str(row[0]))):
+            salt = secrets.token_hex(16)
+            conn.execute(
+                "INSERT INTO users (username, salt, hash, role, created_at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(username) DO UPDATE SET salt=excluded.salt, hash=excluded.hash, role='admin'",
+                (username, salt, _derive(password, salt), "admin", time.time()),
+            )
+        conn.execute("DELETE FROM users WHERE username<>?", (username,))
     return True
 
 

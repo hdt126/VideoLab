@@ -36,7 +36,7 @@ if not defined VENV_PY (
     set "VENV_PY=%~dp0.venv\Scripts\python.exe"
 )
 
-"%VENV_PY%" -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)" >nul 2>nul
+"%VENV_PY%" -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)" >nul 2>nul
 if errorlevel 1 goto :python_too_old
 
 "%VENV_PY%" -c "import flask, cv2, numpy, yt_dlp, waitress" >nul 2>nul
@@ -84,7 +84,7 @@ exit /b %EXITCODE%
 
 :no_python
 echo.
-echo [VideoLab] Python 3.11+ was not found.
+echo [VideoLab] Python 3.10+ was not found.
 echo Install Python from https://www.python.org/downloads/windows/
 echo and tick "Add python.exe to PATH", then run start.bat again.
 echo.
@@ -93,9 +93,9 @@ exit /b 1
 
 :python_too_old
 echo.
-echo [VideoLab] The selected Python environment is older than 3.11.
-echo yt-dlp stable requires Python 3.11+. Delete .venv, install Python 3.11+,
-echo then run setup.bat before start.bat.
+echo [VideoLab] The selected Python environment is older than 3.10.
+echo Install Python 3.10+ (3.11+ recommended for the newest yt-dlp),
+echo delete .venv, then run setup.bat before start.bat.
 echo.
 pause
 exit /b 1

@@ -149,11 +149,34 @@
     }
   }
 
+  function uploadLimit() {
+    const meta = document.querySelector('meta[name="vl-max-upload"]');
+    const bytes = Number(meta?.content || 0);
+    if (!bytes) return null;
+    const human = document.querySelector('meta[name="vl-max-upload-human"]')?.content || "";
+    return { bytes, human };
+  }
+
   function uploadFiles(files, onProgress) {
     return new Promise((resolve, reject) => {
       if (!files || !files.length) { reject(new Error("Chưa chọn tệp")); return; }
+      const list = Array.from(files);
+      // Check the size before sending: when the request body is over the
+      // server limit the connection can be cut before the 413 JSON arrives,
+      // which would otherwise surface as a vague network error.
+      const limit = uploadLimit();
+      if (limit) {
+        const largest = list.reduce((max, file) => (file.size > max.size ? file : max), list[0]);
+        const overhead = 1024 * list.length;
+        const total = list.reduce((sum, file) => sum + file.size, 0);
+        if (largest.size > limit.bytes || total + overhead > limit.bytes) {
+          const name = list.length > 1 ? "Các tệp đã chọn" : `"${largest.name}"`;
+          reject(new Error(`${name} vượt giới hạn tải lên ${limit.human}. Hãy chọn tệp nhỏ hơn.`));
+          return;
+        }
+      }
       const form = new FormData();
-      Array.from(files).forEach((file) => form.append("files", file));
+      list.forEach((file) => form.append("files", file));
       const xhr = new XMLHttpRequest();
       xhr.open("POST", "/api/upload");
       const csrf = csrfHeader();
@@ -164,8 +187,13 @@
       xhr.addEventListener("load", () => {
         let data = null;
         try { data = JSON.parse(xhr.responseText || "{}"); } catch { data = {}; }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new Error(data.error || `Tải lên thất bại (${xhr.status})`));
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return; }
+        if (xhr.status === 413) {
+          // Some servers/proxies reject the body before Flask can return JSON.
+          reject(new Error(data.error || `Tệp quá lớn so với giới hạn tải lên${limit ? ` ${limit.human}` : ""}. Hãy chọn tệp nhỏ hơn.`));
+          return;
+        }
+        reject(new Error(data.error || `Tải lên thất bại (${xhr.status})`));
       });
       xhr.addEventListener("error", () => reject(new Error("Không kết nối được tới VideoLab")));
       xhr.addEventListener("abort", () => reject(new Error("Đã hủy tải lên")));
