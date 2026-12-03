@@ -2,5 +2,6 @@ Flask>=3.0,<4
 waitress>=3.0
 opencv-python-headless>=4.9
 numpy>=1.26
-yt-dlp[default]>=2026.11.23,<2027
+yt-dlp[default]>=2026.11.23,<2027; python_version >= "3.11"
+yt-dlp[default]>=2026.10.21,<2027; python_version < "3.11"
 gunicorn>=21.2; platform_system != "Windows"

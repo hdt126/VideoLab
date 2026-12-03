@@ -100,7 +100,7 @@
           <label><input type="radio" name="cutMode" value="accurate" checked><span>Chính xác</span></label>
           <label><input type="radio" name="cutMode" value="copy"><span>Nhanh (copy)</span></label>
         </div>
-        <p class="hint">Chính xác mã hóa lại để cắt đúng khung hình. Copy nhanh nhưng cắt tại keyframe gần nhất.</p>
+        <p class="hint">Chính xác mã hóa lại để cắt đúng khung hình. Copy nhanh nhưng cắt tại keyframe gần nhất, nên clip có thể bắt đầu sớm và dài hơn yêu cầu.</p>
       </div>
       <div class="field">
         <label class="label" for="cutContainer">Định dạng đầu ra</label>
@@ -120,7 +120,7 @@
     <section class="card">
       <div class="notice">
         <svg class="icon"><use href="{{ url_for('static', filename='assets/icons.svg') }}#i-info"></use></svg>
-        <span>Chế độ “Nhanh (copy)” không mã hóa lại nên giữ nguyên chất lượng gốc, nhưng điểm bắt đầu có thể lệch tới một keyframe.</span>
+        <span>Chế độ “Nhanh (copy)” không mã hóa lại nên giữ nguyên chất lượng gốc, nhưng điểm bắt đầu và độ dài clip có thể lệch tới một keyframe.</span>
       </div>
     </section>
   </aside>

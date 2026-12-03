@@ -41,7 +41,10 @@ def cut(
     task.update(4, "Đang cắt video…")
 
     if mode == "copy":
-        # Stream copy is fast but cuts at the nearest keyframe.
+        # Stream copy is fast but cuts at the nearest keyframe, so the clip can
+        # start earlier and run longer than requested. Output-side seeking
+        # (-ss after -i) would drop the whole video stream when no keyframe
+        # falls inside the range, so keep the input-side seek.
         args = ["-ss", f"{start_s:.3f}", "-i", str(source), "-t", f"{clip_duration:.3f}",
                 "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero"]
     else:
@@ -54,6 +57,10 @@ def cut(
     args += [str(out)]
 
     ff.run_ffmpeg(task, args, duration=clip_duration, progress_message="Đang cắt…", start_percent=5, end_percent=99, cleanup_path=out)
+    try:
+        actual_duration = ff.video_duration(out)
+    except ff.FFmpegError:
+        actual_duration = 0.0
     entry = ff.file_entry(out, f"{source.stem}_cut.{container}")
     task.update(100, "Cắt video hoàn tất")
     return {
@@ -62,5 +69,8 @@ def cut(
         "start": start_s,
         "end": end_s,
         "duration": round(clip_duration, 2),
+        # Copy mode cuts at the nearest keyframe, so the real clip can be
+        # longer than requested. Expose it so the UI does not overstate.
+        "actual_duration": round(actual_duration, 2) if actual_duration else None,
         "mode": mode,
     }
