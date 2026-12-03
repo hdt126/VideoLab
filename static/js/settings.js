@@ -187,6 +187,8 @@
       const data = await VL.api("/api/status");
       render(data);
       fill(data.settings);
+      const upload = data.limits || {};
+      VL.applyUploadLimit(upload.max_upload, upload.max_upload_human);
       if (force) VL.toast("Đã kiểm tra lại công cụ", "success");
     } catch (error) {
       VL.toast(error.message, "error");
@@ -216,6 +218,7 @@
       const data = await VL.api("/api/settings", { method: "POST", body });
       fill(data.settings);
       render(data.status);
+      VL.applyUploadLimit(data.max_upload_bytes, data.max_upload_human);
       const hints = [];
       if (portChanged) hints.push("Đã lưu. Khởi động lại VideoLab để áp dụng cổng mới.");
       if (data.notice) hints.push(data.notice);

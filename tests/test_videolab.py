@@ -817,11 +817,30 @@ class TestApiRobustness(unittest.TestCase):
         self.assertIn('name="vl-max-upload-human"', page)
         self.assertIn(ff.human_size(limit), page)
 
+    def test_page_limit_uses_waitress_cap(self):
+        import app as flask_app
+
+        original = flask_app.WAITRESS_BODY_CAP
+        flask_app.WAITRESS_BODY_CAP = 4096
+        try:
+            page = self.client.get("/converter").get_data(as_text=True)
+            status = self.client.get("/api/status").get_json()
+        finally:
+            flask_app.WAITRESS_BODY_CAP = original
+        # The waitress cap is fixed at startup; reporting the larger settings
+        # value would let the browser send a body the server will cut off.
+        self.assertIn('name="vl-max-upload" content="4096"', page)
+        self.assertIn(f'name="vl-max-upload-human" content="{ff.human_size(4096)}"', page)
+        self.assertEqual(status["limits"]["max_upload"], 4096)
+        self.assertEqual(status["limits"]["max_upload_human"], ff.human_size(4096))
+
     def test_oversized_upload_returns_json_413(self):
         import app as flask_app
 
         original = flask_app.app.config["MAX_CONTENT_LENGTH"]
+        original_cap = flask_app.WAITRESS_BODY_CAP
         flask_app.app.config["MAX_CONTENT_LENGTH"] = 1024
+        flask_app.WAITRESS_BODY_CAP = 512
         try:
             response = self.client.post(
                 "/api/upload",
@@ -830,9 +849,11 @@ class TestApiRobustness(unittest.TestCase):
             )
         finally:
             flask_app.app.config["MAX_CONTENT_LENGTH"] = original
+            flask_app.WAITRESS_BODY_CAP = original_cap
         self.assertEqual(response.status_code, 413)
         payload = response.get_json()
         self.assertIn("lớn", payload["error"])
+        self.assertIn(ff.human_size(512), payload["error"])
         self.assertNotIn("D:\\", payload["error"])
 
     def test_output_path_traversal_rejected(self):
