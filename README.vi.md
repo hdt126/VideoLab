@@ -267,6 +267,7 @@ Test tự dọn file trong `outputs/` do nó tạo ra và thư mục `temp/test_
 | Tác vụ treo | Mở Activity panel, hủy tác vụ; kiểm tra ổ đĩa/temp và log console |
 | Downloader lỗi 403/bot | Cập nhật yt-dlp, thử lại sau, hoặc dùng `cookies.txt` hợp lệ |
 | YouTube báo “không trả player response” | Mở **Settings → Chẩn đoán YouTube** (hoặc `/api/downloader/diagnostics`), xem **Lỗi gần nhất** và bấm **Chẩn đoán sâu** để chạy một lần kiểm tra an toàn. Nếu `youtube_ready` là true mà vẫn lỗi, YouTube đang từ chối IP máy chủ — giới hạn hosting/datacenter, không phải thiếu package. Thử mạng/region khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE` |
+| YouTube báo HTTP 429 / “PO Token Providers: none” | Đây là giới hạn tần suất từ IP máy chủ, không phải thiếu package. Chờ 15–30 phút; nếu vẫn lỗi thì IP hosting đã bị chặn. Thử mạng khác hoặc cookie hợp lệ qua `VIDEOLAB_COOKIE_FILE`. Dòng PO Token chỉ là thông tin |
 | Xóa chữ còn vết | Tăng “Giãn nở mask”, thử Navier-Stokes, chọn vùng sát chữ hơn, bật temporal consistency |
 
 ---

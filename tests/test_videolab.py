@@ -856,6 +856,44 @@ class TestDownloaderErrors(unittest.TestCase):
         # Without the warning, the raw message still classifies as before.
         self.assertEqual(downloader.error_details(message)["category"], "player_response")
 
+    def test_http_429_in_context_overrides_generic_player_response(self):
+        message = "ERROR: [youtube] dQw4w9WgXcQ: Failed to extract any player response"
+        context = (
+            "WARNING: [youtube] Unable to download webpage: HTTP Error 429: Too Many Requests | "
+            "WARNING: [pot] PO Token Providers: none"
+        )
+        # The raised message alone is generic, but the warning carries the real cause.
+        self.assertEqual(downloader.classify_error(message), "player_response")
+        self.assertEqual(downloader.classify_error_with_context(message, context), "http_429")
+        details = downloader.error_details(message, context)
+        self.assertEqual(details["category"], "http_429")
+        self.assertEqual(details["http_status"], 429)
+        self.assertFalse(details["runtime_related"])
+        self.assertFalse(details["ip_blocked"])
+        self.assertEqual(
+            downloader.friendly_error(message, context=context),
+            downloader.ERROR_MESSAGES["http_429"],
+        )
+        self.assertIn("429", downloader.ERROR_MESSAGES["http_429"])
+
+    def test_explicit_429_wins_over_player_response_in_same_message(self):
+        message = (
+            "ERROR: [youtube] dQw4w9WgXcQ: Failed to extract any player response "
+            "(HTTP Error 429: Too Many Requests)"
+        )
+        self.assertEqual(downloader.classify_error(message), "http_429")
+        self.assertEqual(downloader.error_details(message)["http_status"], 429)
+        self.assertFalse(downloader.error_details(message)["runtime_related"])
+
+    def test_ip_block_warning_still_wins_over_429_context(self):
+        message = "ERROR: Failed to extract any player response"
+        context = (
+            "WARNING: All player responses are invalid. Your IP is likely being blocked by Youtube | "
+            "WARNING: HTTP Error 429: Too Many Requests"
+        )
+        self.assertEqual(downloader.classify_error_with_context(message, context), "ip_blocked")
+        self.assertTrue(downloader.error_details(message, context)["ip_blocked"])
+
     def test_download_error_carries_structured_diagnostics(self):
         error = downloader.DownloadError(
             "HTTP Error 429: Too Many Requests",
@@ -1017,9 +1055,11 @@ class TestDownloaderErrors(unittest.TestCase):
         probe_logger = downloader._ProbeLogger()
         probe_logger.debug("[debug] abc: web player response playability status: LOGIN_REQUIRED")
         probe_logger.debug("[debug] ejs challenge fallback cookie=SESSIONVALUE")
+        probe_logger.debug("[debug] [pot] PO Token Providers: none")
         probe_logger.debug("[debug] unrelated noisy detail that should be ignored")
         joined = " | ".join(probe_logger.lines)
         self.assertIn("playability status: LOGIN_REQUIRED", joined)
+        self.assertIn("PO Token Providers: none", joined)
         self.assertNotIn("unrelated noisy detail", joined)
         self.assertNotIn("SESSIONVALUE", joined)
         self.assertIn("[redacted]", joined)

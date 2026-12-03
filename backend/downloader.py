@@ -406,7 +406,11 @@ ERROR_MESSAGES = {
     "drm": "Nội dung được bảo vệ DRM. VideoLab không vượt qua DRM.",
     "unavailable": "Video không còn khả dụng hoặc đã bị gỡ.",
     "unsupported": "URL này không được hỗ trợ. Hãy dùng link công khai hợp lệ.",
-    "http_429": "Nguồn giới hạn tần suất (HTTP 429). Chờ vài phút rồi thử lại; tránh gửi quá nhiều yêu cầu.",
+    "http_429": (
+        "Nguồn đang giới hạn tần suất từ IP máy chủ (HTTP 429). Chờ 15–30 phút rồi thử lại; "
+        "nếu vẫn lỗi, IP hosting đang bị chặn — dùng mạng khác hoặc cookie hợp lệ. "
+        'Dòng "PO Token Providers: none" (nếu có) chỉ là thông tin, không phải lỗi.'
+    ),
     "forbidden": "Nguồn từ chối truy cập (HTTP 403). Kiểm tra quyền truy cập hoặc thử lại sau.",
     "not_found": "Không tìm thấy nguồn hoặc file đã bị xóa. Kiểm tra lại URL rồi thử lại.",
     "dns": "Không phân giải được tên miền của nguồn (DNS). Kiểm tra mạng/DNS của máy chủ rồi thử lại.",
@@ -424,6 +428,14 @@ _IP_BLOCK_NEEDLES = (
 _RUNTIME_CATEGORIES = {"js_runtime", "ejs", "player_response"}
 
 
+_RATE_LIMIT_NEEDLES = ("http error 429", "http 429", "too many requests", "rate limit")
+
+
+def _has_rate_limit_hint(text: str) -> bool:
+    low = str(text or "").lower()
+    return any(needle in low for needle in _RATE_LIMIT_NEEDLES)
+
+
 def _has_ip_block_hint(text: str) -> bool:
     low = str(text or "").lower()
     return any(needle in low for needle in _IP_BLOCK_NEEDLES)
@@ -433,6 +445,11 @@ def classify_error(message: str) -> str:
     low = str(message or "").lower()
     checks = (
         ("ip_blocked", _IP_BLOCK_NEEDLES),
+        # Explicit HTTP status codes are more specific than the generic
+        # "Failed to extract any player response" text that often wraps them.
+        ("http_429", _RATE_LIMIT_NEEDLES),
+        ("forbidden", ("http error 403", "403 forbidden", "access denied", "forbidden")),
+        ("not_found", ("http error 404", "file not found")),
         ("player_response", ("failed to extract any player response", "player response", "player_response")),
         ("js_runtime", ("javascript runtime", "js runtime", "deno", "node.js")),
         ("ejs", ("yt-dlp-ejs", "challenge solver", "ejs")),
@@ -443,8 +460,6 @@ def classify_error(message: str) -> str:
         ("format", ("requested format", "no such format")),
         ("unavailable", ("video unavailable", "removed", "has been removed")),
         ("unsupported", ("unsupported url",)),
-        ("http_429", ("http error 429", "http 429", "too many requests", "rate limit")),
-        ("forbidden", ("http error 403", "403 forbidden", "access denied", "forbidden")),
         ("dns", (
             "temporary failure in name resolution", "name or service not known",
             "getaddrinfo", "nodename nor servname", "no address associated with hostname",
@@ -454,7 +469,6 @@ def classify_error(message: str) -> str:
             "failed to establish a new connection", "certificate verify failed", "ssl:",
             "unable to download webpage", "remote end closed connection",
         )),
-        ("not_found", ("http error 404", "file not found")),
         ("timeout", ("timed out", "timeout", "read timeout", "connect timeout")),
     )
     for category, needles in checks:
@@ -469,18 +483,21 @@ def _extract_http_status(message: str) -> int | None:
 
 
 def classify_error_with_context(message: str, context: str = "") -> str:
-    """Classify a failure, using yt-dlp warnings to detect IP blocks.
+    """Classify a failure, using yt-dlp warnings to detect IP blocks and 429s.
 
-    yt-dlp raises the generic ``Failed to extract any player response`` error,
-    while the concrete reason (``All player responses are invalid. Your IP is
-    likely being blocked by Youtube``) is only emitted as a warning. Checking
-    that warning lets VideoLab explain the real cause instead of blaming a
-    missing dependency. Other categories keep using the raised message so a
-    stale warning cannot override an explicit error.
+    yt-dlp often raises the generic ``Failed to extract any player response``
+    error, while the concrete reason (``All player responses are invalid. Your
+    IP is likely being blocked by Youtube`` or ``HTTP Error 429: Too Many
+    Requests``) is only emitted as a warning. Checking that warning lets
+    VideoLab explain the real cause instead of blaming a missing dependency.
+    Other categories keep using the raised message so a stale warning cannot
+    override an explicit error.
     """
     category = classify_error(message)
     if category != "ip_blocked" and _has_ip_block_hint(context):
         return "ip_blocked"
+    if category in ("player_response", "unknown") and _has_rate_limit_hint(context):
+        return "http_429"
     return category
 
 

@@ -146,3 +146,17 @@ Deno `2.9.8` executing, `yt-dlp-ejs 0.8.0`, but a real analyze still returned
 | `player_response` message length | 196 chars (limit 220 in tests); no longer blames missing packages |
 | Render result | **Still FAIL on YouTube extraction** — runtime is proven ready, so the cause is YouTube-side IP refusal; **Lỗi gần nhất** + **Chẩn đoán sâu** now expose the sub-reason. No server-side fix is claimed |
 
+## HTTP 429 follow-up (`fix/videolab-429-classification`)
+
+Triggered by the Render download after `6cf9c61`: the failure showed **HTTP 429
+Too Many Requests** together with `[pot] PO Token Providers: none`, but the old
+classifier could still label the generic `Failed to extract any player
+response` text as `player_response`.
+
+| Check | Result |
+|---|---|
+| Full unittest suite | **Ran 82 tests - OK (skipped=2)** |
+| New tests | PASS — 429 in warning context overrides generic `player_response`; explicit 429 in the same message wins; an explicit IP-block warning still wins over 429; the probe captures the `PO Token Providers: none` line |
+| 429 message | PASS — explains hosting-IP rate limiting, the retry window, and that `PO Token Providers: none` is informational |
+| Render result | **HTTP 429 observed** — YouTube rate-limits the Render egress IP. This is external; the app now reports it accurately instead of blaming a missing runtime |
+
