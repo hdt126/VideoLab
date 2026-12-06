@@ -359,8 +359,8 @@ def _base_opts() -> dict:
         "no_warnings": True,
         "noprogress": True,
         "socket_timeout": 30,
-        "retries": 3,
-        "extractor_retries": 2,
+        "extractor_retries": 1,
+        "retries": 1,
         "noplaylist": True,
         "ffmpeg_location": ffmpeg_manager.ffmpeg_dir(),
         "windowsfilenames": True,
@@ -871,6 +871,7 @@ def download(
     url: str,
     output_type: str = "mp4",
     quality: str = "best",
+    info: dict | None = None,
 ) -> dict:
     """Download one public source to a verified MP4 or MP3 file."""
     url = validate_url(url)
@@ -882,7 +883,12 @@ def download(
     if storage.is_low():
         raise RuntimeError("Ổ đĩa gần đầy. Hãy giải phóng dung lượng trước khi tải.")
 
-    info = _extract_info(url)
+    # Use pre-extracted info if valid
+    if info and info.get("webpage_url") == url:
+        pass
+    else:
+        info = _extract_info(url)
+    
     heights = _source_heights(info, url)
     _validate_quality_available(quality, heights)
 
